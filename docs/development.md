@@ -11,7 +11,7 @@ user-authored themes are future work. Break history is not recorded as focus.
 
 Light appearance is the app default and does not follow system dark mode. Compose
 surfaces, native date/time dialogs, the launch background, and system-bar contrast
-use the light palette. Progress visualization themes remain separate from this
+use white surfaces and black text, with green primary controls. Progress visualization themes remain separate from this
 appearance choice.
 
 ## Source structure
@@ -63,7 +63,7 @@ Obtain the owner's permission before running it:
 In addition to automated tests, inspect all pages on the actual device. Verify
 timer pause/resume, save/discard, event editing, period changes, tag management,
 backup export/import through the system picker, and alerts with the screen locked.
-Enable notifications and precise alarms through the app's Settings for on-time
+Enable notifications and precise alarms through Settings → Alerts for on-time
 background alerts. Android channel settings and Do Not Disturb remain effective.
 
 ## Timer persistence
@@ -137,3 +137,23 @@ with the original 25-minute focus and 5-minute break preferences.
 
 Development APKs use a local Android debug signing key. Keep that key private and
 use a backed-up stable signing key before treating builds as a long-term release.
+
+## Minimal interface revision
+
+The timer retains mode selection, remaining time, an optional assigned tag,
+pause state when applicable, session controls, and a single Today total. Decorative
+headlines, status labels that repeat the buttons, and motivational copy were removed.
+Statistics use compact titles and concise empty states. Only tags with data in the
+selected period need a legend. Category colors continue to encode tag data.
+
+Settings have collapsed Timer, Alerts, Tags, Data, and About branches. Headers show
+current values; child rows use indentation and tree guides. Only one root branch
+is expanded at a time. Focus and break duration editors change their respective
+preference independently. Archived tags are a nested branch.
+
+The application database, timer transitions, and backup format are unchanged.
+
+The revision builds successfully with no Android lint errors. On the HONOR 600,
+all five settings branches and the focus-duration editor were opened and closed,
+and the simplified Timer and Statistics layouts were inspected. Durations and
+saved history were not changed during these checks.

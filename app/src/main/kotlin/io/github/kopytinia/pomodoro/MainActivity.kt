@@ -32,33 +32,31 @@ import io.github.kopytinia.pomodoro.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
-val AppBackground = Color(0xFFF7F9F2)
-val Ink = Color(0xFF20291F)
+val AppBackground = Color.White
+val Ink = Color.Black
 val Panel = Color.White
 val Accent = Color(0xFF3D682D)
-val Lavender = Color(0xFF71548D)
-val Coral = Color(0xFFA34432)
-val Muted = Color(0xFF60695B)
-val Track = Color(0xFFDEE5D6)
+val Muted = Color(0xFF555555)
+val Track = Color(0xFFE6E6E6)
 val Palette = listOf(0xFFA9E66FL, 0xFFB6A1FFL, 0xFFFFAB91L, 0xFF7ED7E5L, 0xFFF3CF75L, 0xFFF49FBDL)
 
 private val Colors = lightColorScheme(
     primary = Accent, onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCEBCF), onPrimaryContainer = Color(0xFF213D15),
-    secondary = Accent, onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE2ECD8), onSecondaryContainer = Color(0xFF2C4520),
-    tertiary = Lavender, onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFEEE3F5), onTertiaryContainer = Color(0xFF3A244F),
+    primaryContainer = Color(0xFFF1F1F1), onPrimaryContainer = Ink,
+    secondary = Ink, onSecondary = Color.White,
+    secondaryContainer = Color(0xFFF1F1F1), onSecondaryContainer = Ink,
+    tertiary = Ink, onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFF1F1F1), onTertiaryContainer = Ink,
     background = AppBackground, onBackground = Ink, surface = Panel, onSurface = Ink,
-    surfaceVariant = Color(0xFFEEF1E7), onSurfaceVariant = Muted,
-    outline = Color(0xFF79836F), outlineVariant = Color(0xFFD6DDCC),
-    surfaceDim = Color(0xFFE3E8DC), surfaceBright = Color(0xFFFCFDF9),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F6EC),
-    surfaceContainer = Color(0xFFEFF3E7), surfaceContainerHigh = Color(0xFFE9EFDF),
-    surfaceContainerHighest = Color(0xFFE3EAD8),
-    inverseSurface = Color(0xFF2E352B), inverseOnSurface = Color(0xFFF2F5EC),
-    inversePrimary = Color(0xFFB0D996), error = Color(0xFFB3261E),
-    onError = Color.White, errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
+    surfaceVariant = Color(0xFFF5F5F5), onSurfaceVariant = Muted,
+    outline = Color(0xFF777777), outlineVariant = Track,
+    surfaceDim = Color(0xFFF1F1F1), surfaceBright = Color.White,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White, surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFF5F5F5),
+    inverseSurface = Ink, inverseOnSurface = Color.White,
+    inversePrimary = Color.White, error = Ink,
+    onError = Color.White, errorContainer = Color(0xFFF5F5F5), onErrorContainer = Ink,
 )
 
 class MainActivity : ComponentActivity() {
@@ -114,7 +112,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "Couldn't open the selected backup location."
             }.bufferedWriter().use { it.write(text) }
         }
-        error.value = "Backup saved. Keep a copy off your phone before a reset. Unfinished sessions are excluded."
+        error.value = "Backup saved."
     }
 
     fun previewRestore(uri: Uri) = act {
@@ -183,7 +181,8 @@ fun PomodoroRoot(model: MainViewModel) {
             HorizontalPager(pager, Modifier.fillMaxSize().padding(padding)) { page ->
                 when (page) {
                     0 -> StatisticsScreen(current, model)
-                    1 -> TimerScreen(current, clock, model)
+                    1 -> TimerScreen(current, clock, model,
+                        openSettings = { scope.launch { pager.animateScrollToPage(2) } })
                     2 -> SettingsScreen(current, model,
                         notificationAllowed = permissionsRevision.let {
                             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -210,7 +209,7 @@ fun PomodoroRoot(model: MainViewModel) {
     pendingBackup?.let { backup ->
         AlertDialog(onDismissRequest = { model.pendingBackup.value = null },
             title = { Text("Replace data from backup?") },
-            text = { Text("Restore ${backup.events.size} focus events, ${backup.tags.size} tags, and settings. This replaces current history and cancels any running or paused timer. Export your current data first if you want to keep it.") },
+            text = { Text("Replace current history and settings with ${backup.events.size} sessions and ${backup.tags.size} tags. This stops the current timer.") },
             confirmButton = { TextButton(onClick = {
                 model.act { model.repository.restore(backup); model.pendingBackup.value = null; model.error.value = "Backup restored." }
             }) { Text("Replace and restore") } },

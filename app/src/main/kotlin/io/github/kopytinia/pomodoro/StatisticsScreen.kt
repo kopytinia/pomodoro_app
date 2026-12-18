@@ -52,8 +52,8 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
         1 -> first.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
         else -> first.year.toString()
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        item { PageTitle("See your time grow", "Your progress.", "A day, a rectangle, a little more focus.") }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { PageTitle("Statistics") }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Week", "Month", "Year").forEachIndexed { index, label ->
@@ -71,17 +71,17 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
                     Icon(Icons.Outlined.ChevronRight, "Next period")
                 }
             }
-            TextButton(onClick = { anchorEpoch = LocalDate.now().toEpochDay(); selectedEpoch = anchorEpoch }) { Text("Back to today") }
+            TextButton(onClick = { anchorEpoch = LocalDate.now().toEpochDay(); selectedEpoch = anchorEpoch }) { Text("Today") }
         }
         item {
             SectionCard("Recorded focus") {
-                Text(formatDuration(totals.values.sumOf { it.values.sum() }), style = MaterialTheme.typography.headlineLarge, color = Accent)
-                Text("Top of scale: ${formatDuration(scale)} per day", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(formatDuration(totals.values.sumOf { it.values.sum() }), style = MaterialTheme.typography.headlineLarge, color = Ink)
+                Text("Scale: ${formatDuration(scale)}/day", style = MaterialTheme.typography.bodySmall, color = Muted)
                 if (period != 2) {
                     totals.keys.toList().chunked(7).forEach { days ->
                         DayBars(days, totals, state.tags, scale, selected) { selectedEpoch = it.toEpochDay() }
                     }
-                } else Text("Daily bars are grouped by month below.", color = Muted)
+                }
             }
         }
         if (period == 2) {
@@ -89,11 +89,10 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
                 SectionCard(Month.of(month).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())) {
                     DayBars(totals.keys.filter { it.monthValue == month }, totals, state.tags, scale, selected,
                         dense = true) { selectedEpoch = it.toEpochDay() }
-                    Text("Tap a bar for its day's details", style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
             }
         }
-        item {
+        if (totals.values.any { it.isNotEmpty() }) item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (listOf(FocusTag("", "Untagged", 0xFF8992A6)) + state.tags).forEach { tag ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -108,13 +107,13 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(selected.format(DateTimeFormatter.ofPattern("EEEE, d MMM")), style = MaterialTheme.typography.titleMedium)
                     val duration = History.dailyTotals(state.events, selected, selected.plusDays(1), zone).getValue(selected).values.sum()
-                    Text(formatDuration(duration), color = Accent)
+                    Text(formatDuration(duration), color = Ink)
                 }
                 FilledTonalButton(onClick = { adding = true }) { Icon(Icons.Outlined.Add, null); Text("Add") }
             }
         }
         if (dayEvents.isEmpty()) item {
-            Text("No saved focus on this day yet. Start a timer or add a session you forgot to record.", color = Muted)
+            Text("No sessions", color = Muted)
         }
         items(dayEvents, key = { it.id }) { event ->
             val tag = state.tags.find { it.id == event.tagId }
@@ -129,7 +128,7 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
                         val to = Instant.ofEpochMilli(event.endMs).atZone(zone).format(timeFormat)
                         Text("$from – $to${if (event.intervals.size > 1) " · with pauses" else ""}", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(formatDuration(event.durationMs), color = Accent)
+                    Text(formatDuration(event.durationMs), color = Ink)
                     Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
                 }
             }
@@ -161,8 +160,8 @@ private fun DayBars(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                if (!dense) Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.labelSmall, color = if (day == selected) Accent else Muted)
-                else Box(Modifier.size(3.dp).background(if (day == selected) Accent else Color.Transparent))
+                if (!dense) Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.labelSmall, color = if (day == selected) Ink else Muted)
+                else Box(Modifier.size(3.dp).background(if (day == selected) Ink else Color.Transparent))
             }
         }
         if (days.size < 7 && !dense) repeat(7 - days.size) { Spacer(Modifier.weight(1f)) }

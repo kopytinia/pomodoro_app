@@ -48,7 +48,7 @@ fun EventEditor(state: AppSnapshot, existing: FocusEvent?, selectedDay: LocalDat
                     intervals[intervals.lastIndex] = intervals.last().copy(endMs = value)
                 }
                 TagPicker(state.tags, tag) { tag = it }
-                Text("Active focus: ${formatDuration(event.durationMs)}", color = Accent, style = MaterialTheme.typography.titleMedium)
+                Text("Active focus: ${formatDuration(event.durationMs)}", color = Ink, style = MaterialTheme.typography.titleMedium)
                 Text("Times use ${zone.id}. Paused time is excluded.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 if (intervals.size > 1) {
                     TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide active intervals" else "Edit active intervals (${intervals.size})") }
@@ -76,7 +76,7 @@ fun EventEditor(state: AppSnapshot, existing: FocusEvent?, selectedDay: LocalDat
                     }) { Text("Save") }
                 }
                 if (existing != null) TextButton(onClick = { confirmDelete = true }) {
-                    Icon(Icons.Outlined.DeleteOutline, null, tint = Coral); Spacer(Modifier.width(6.dp)); Text("Delete event", color = Coral)
+                    Icon(Icons.Outlined.DeleteOutline, null, tint = Ink); Spacer(Modifier.width(6.dp)); Text("Delete event", color = Ink)
                 }
             }
         }

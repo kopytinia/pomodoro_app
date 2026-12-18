@@ -1,6 +1,6 @@
 # Pomodoro app: product and design document
 
-Version: 0.4 · 2026-12-18 · Status: first implementation in development
+Version: 0.5 · 2026-12-18 · Status: first implementation in development
 
 This document records the owner's requirements and a proposed first version.
 Sections marked **Confirmed** capture explicit requests. Sections marked
@@ -28,6 +28,18 @@ and installed. The owner has also approved JDK 17, Android command-line SDK/buil
 tools, and Gradle/library downloads. Installing the app or test package on the
 phone required separate permission, which the owner has now granted for this
 development build, its temporary test package, and device checks.
+
+### Visual style and copy
+
+**Confirmed**
+
+- Use a minimal interface, especially on Timer. Remove slogans, motivational
+  sentences, decorative headlines, and instructions that repeat visible controls.
+- Use pure white backgrounds and black text and indicators. Neutral gray is for
+  borders and secondary values. Keep primary buttons green.
+- Text must convey a value, a state, an action, a constraint, or a consequence.
+  Keep factual errors and data-replacement warnings concise.
+- Settings use compact expandable branches rather than large explanatory cards.
 
 ## 2. Three main pages
 
@@ -67,13 +79,13 @@ pages, keeping exactly three top-level pages.
 ### Proposed screen content
 
 - Current mode: Focus or Break.
-- Large remaining-time display and a simple progress indicator.
+- Large remaining-time display and a thin black progress ring.
 - Duration controls while idle.
 - Optional tag selector for focus.
 - One primary Start focus / Start break button while idle.
 - Pause while focus is running; Resume while it is paused.
 - Separate End & save and Discard controls while focus is running or paused.
-- A short summary of today's recorded focus time.
+- One compact Today row with recorded focus time. No greeting or page slogan.
 
 “Break duration” is the interpretation of the original request's “pause length.”
 Pausing an active focus session is a separate control from starting a break.
@@ -202,15 +214,19 @@ is required in the first version; break history is not yet a confirmed requireme
 - Configurable focus and break durations.
 - End-of-timer feedback: **system sounds and vibration** in the first version.
 
-**Proposed settings groups**
+**Settings hierarchy**
+
+Branches start collapsed. Expanding one top-level branch collapses the previous
+one. Child rows are indented with a tree guide, and branch headers show current
+values. Archive management is a nested branch under Tags.
 
 | Group | Controls |
 | --- | --- |
-| Timer | Default focus and break durations. |
-| Tags | Create, rename, color, and archive tags. |
-| Alerts | Independent sound and vibration switches, system sound picker, preview. |
-| Progress theme | Rectangles initially; additional built-in themes later. |
-| Data | Export backup, restore backup, last successful export time. |
+| Timer | Focus and break duration rows; each opens its own editor. |
+| Tags | Create, rename, color, and archive tags; nested archived tags. |
+| Alerts | Sound/vibration switches, system tone, notification and exact-alarm status. |
+| About | Version, appearance, current progress theme, and license. |
+| Data | Export backup and restore backup. |
 
 Use the system's notification and sound controls where applicable. Explain when
 notification permissions, channel settings, or Do Not Disturb affect feedback.

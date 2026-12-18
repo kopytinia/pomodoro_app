@@ -13,11 +13,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.kopytinia.pomodoro.core.*
 
@@ -27,77 +33,77 @@ fun SettingsScreen(
     requestNotifications: () -> Unit, requestExact: () -> Unit, openNotificationSettings: () -> Unit,
     pickSound: () -> Unit, export: () -> Unit, restore: () -> Unit,
 ) {
-    var durations by remember { mutableStateOf(false) }
+    var expandedGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingDuration by remember { mutableStateOf<TimerMode?>(null) }
     var addingTag by remember { mutableStateOf(false) }
     var editingTag by remember { mutableStateOf<FocusTag?>(null) }
-    var showArchived by remember { mutableStateOf(false) }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val soundName = remember(state.preferences.soundUri) {
         state.preferences.soundUri?.let { uri ->
             runCatching { RingtoneManager.getRingtone(context, Uri.parse(uri))?.getTitle(context) }.getOrNull()
         } ?: "System default"
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        PageTitle("Make it yours", "Settings.", "A rhythm that works for you.")
-        SectionCard("Timer") {
-            Text("Focus: ${state.preferences.focusMinutes} min · Break: ${state.preferences.breakMinutes} min", color = Muted)
-            OutlinedButton(onClick = { durations = true }) { Icon(Icons.Outlined.Schedule, null); Spacer(Modifier.width(8.dp)); Text("Change durations") }
-            Text("Changes apply to your next session. Every session starts manually.", style = MaterialTheme.typography.bodySmall, color = Muted)
+    val alertSummary = when {
+        state.preferences.soundEnabled && state.preferences.vibrationEnabled -> "Sound, vibration"
+        state.preferences.soundEnabled -> "Sound"
+        state.preferences.vibrationEnabled -> "Vibration"
+        else -> "Off"
+    }
+    fun toggle(group: String) { expandedGroup = if (expandedGroup == group) null else group }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
+        PageTitle("Settings")
+        Spacer(Modifier.height(20.dp))
+        SettingsBranch("Timer", "${state.preferences.focusMinutes} / ${state.preferences.breakMinutes} min",
+            expandedGroup == "timer", { toggle("timer") }) {
+            SettingRow("Focus", "${state.preferences.focusMinutes} min", { editingDuration = TimerMode.FOCUS })
+            SettingRow("Break", "${state.preferences.breakMinutes} min", { editingDuration = TimerMode.BREAK })
         }
-        SectionCard("Alerts") {
-            SwitchRow("Sound", "At the end of focus and breaks", state.preferences.soundEnabled) { value ->
+        SettingsBranch("Alerts", alertSummary, expandedGroup == "alerts", { toggle("alerts") }) {
+            SwitchRow("Sound", state.preferences.soundEnabled) { value ->
                 model.act { model.repository.preferences(state.preferences.copy(soundEnabled = value)) }
             }
-            SwitchRow("Vibration", "Use your phone's vibration", state.preferences.vibrationEnabled) { value ->
+            if (state.preferences.soundEnabled) SettingRow("Sound", soundName, pickSound)
+            SwitchRow("Vibration", state.preferences.vibrationEnabled) { value ->
                 model.act { model.repository.preferences(state.preferences.copy(vibrationEnabled = value)) }
             }
-            OutlinedButton(onClick = pickSound, enabled = state.preferences.soundEnabled) { Icon(Icons.Outlined.MusicNote, null); Spacer(Modifier.width(8.dp)); Text(soundName, maxLines = 1) }
-            if (!notificationAllowed) {
-                Text("Notifications are off. Enable them to receive completion sounds and vibration.", color = Coral)
-                FilledTonalButton(onClick = requestNotifications) { Text("Enable notifications") }
-            }
-            if (!exactAllowed) {
-                Text("Allow precise alarms for on-time alerts when your screen is locked. Without this, Android can delay the alert.", color = Coral)
-                FilledTonalButton(onClick = requestExact) { Text("Allow precise alarms") }
-            }
-            TextButton(onClick = openNotificationSettings) { Text("Android notification settings") }
-            Text("Phone sound settings, notification channels, and Do Not Disturb can affect alerts.", style = MaterialTheme.typography.bodySmall, color = Muted)
+            SettingRow("Notifications", if (notificationAllowed) "Allowed" else "Off",
+                if (notificationAllowed) openNotificationSettings else requestNotifications)
+            SettingRow("Precise alarms", if (exactAllowed) "Allowed" else "Off",
+                if (exactAllowed) null else requestExact)
         }
-        SectionCard("Focus tags") {
-            state.tags.filter { showArchived || !it.archived }.forEach { tag ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).background(Color(tag.color), CircleShape))
-                    Spacer(Modifier.width(10.dp))
-                    Text(tag.name + if (tag.archived) " (archived)" else "", Modifier.weight(1f))
-                    IconButton(onClick = { editingTag = tag }) { Icon(Icons.Outlined.Edit, "Edit ${tag.name}") }
-                    IconButton(onClick = { model.act { model.repository.saveTag(tag.copy(archived = !tag.archived)) } }) {
-                        Icon(if (tag.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
-                            if (tag.archived) "Restore ${tag.name}" else "Archive ${tag.name}")
+        SettingsBranch("Tags", state.tags.count { !it.archived }.toString(), expandedGroup == "tags", { toggle("tags") }) {
+            state.tags.filterNot { it.archived }.forEach { tag ->
+                TagRowControl(tag, { editingTag = tag }) {
+                    model.act { model.repository.saveTag(tag.copy(archived = true)) }
+                }
+            }
+            SettingRow("Add tag", onClick = { addingTag = true })
+            val archived = state.tags.filter { it.archived }
+            if (archived.isNotEmpty()) SettingsBranch("Archived", archived.size.toString(), showArchived, { showArchived = !showArchived }) {
+                archived.forEach { tag ->
+                    TagRowControl(tag, { editingTag = tag }) {
+                        model.act { model.repository.saveTag(tag.copy(archived = false)) }
                     }
                 }
             }
-            OutlinedButton(onClick = { addingTag = true }) { Icon(Icons.Outlined.Add, null); Text("Add tag") }
-            if (state.tags.any { it.archived }) TextButton(onClick = { showArchived = !showArchived }) {
-                Text(if (showArchived) "Hide archived tags" else "Show archived tags")
-            }
         }
-        SectionCard("Progress theme") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Palette.take(4).forEachIndexed { index, value -> Box(Modifier.width(16.dp).height((16 + index * 8).dp).background(Color(value), CircleShape)) }
-                Spacer(Modifier.width(8.dp)); Text("Rectangles", color = Accent)
-            }
-            Text("The first theme. Forests and jars can share the same history later.", style = MaterialTheme.typography.bodySmall, color = Muted)
+        SettingsBranch("Data", "${state.events.size} sessions", expandedGroup == "data", { toggle("data") }) {
+            SettingRow("Export backup", onClick = export)
+            SettingRow("Restore backup", onClick = restore)
+            Text("Backups exclude the active timer. Keep a copy off your phone before a reset.",
+                Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = Muted)
         }
-        SectionCard("Your data") {
-            Text("History and settings stay on this phone. Save a backup to your laptop or cloud storage before resetting or replacing it.", color = Muted)
-            OutlinedButton(onClick = export, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FileUpload, null); Spacer(Modifier.width(8.dp)); Text("Export backup") }
-            OutlinedButton(onClick = restore, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Restore backup") }
-            Text("Plain JSON · history, tags, settings · unfinished sessions excluded", style = MaterialTheme.typography.bodySmall, color = Muted)
+        SettingsBranch("About", "0.1.0", expandedGroup == "about", { toggle("about") }) {
+            SettingRow("Appearance", "Light")
+            SettingRow("Progress theme", "Rectangles")
+            SettingRow("License", "MIT")
         }
-        Text("Pomodoro 0.1.0 · Open source · MIT license", style = MaterialTheme.typography.bodySmall, color = Muted)
     }
-    if (durations) DurationDialog(state.preferences, onClose = { durations = false }) { preferences ->
-        model.act { model.repository.preferences(preferences); durations = false }
+    editingDuration?.let { mode ->
+        DurationDialog(state.preferences, mode, onClose = { editingDuration = null }) { preferences ->
+            model.act { model.repository.preferences(preferences); editingDuration = null }
+        }
     }
     if (addingTag || editingTag != null) TagDialog(state.tags, editingTag, onClose = { addingTag = false; editingTag = null }) { tag ->
         model.act { model.repository.saveTag(tag); addingTag = false; editingTag = null }
@@ -105,25 +111,76 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SwitchRow(title: String, description: String, value: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text(title); Text(description, style = MaterialTheme.typography.bodySmall, color = Muted) }
+private fun SettingsBranch(
+    title: String, summary: String, expanded: Boolean, onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column {
+        Row(Modifier.fillMaxWidth().semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+            .clickable(role = Role.Button, onClick = onToggle).heightIn(min = 56.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp).rotate(if (expanded) 90f else 0f), tint = Ink)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(summary, Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.bodyMedium,
+                color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (expanded) Row(Modifier.padding(start = 9.dp, bottom = 8.dp).height(IntrinsicSize.Min)) {
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Track))
+            Column(Modifier.weight(1f).padding(start = 22.dp), content = content)
+        }
+        HorizontalDivider(color = Track)
+    }
+}
+
+@Composable
+private fun SettingRow(title: String, value: String? = null, onClick: (() -> Unit)? = null) {
+    val clickable = if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick)
+    Row(Modifier.fillMaxWidth().then(clickable).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        value?.let { Text(it, Modifier.widthIn(max = 150.dp), color = Muted,
+            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (onClick != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp), tint = Muted)
+    }
+}
+
+@Composable
+private fun TagRowControl(tag: FocusTag, edit: () -> Unit, archive: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = edit).padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(8.dp).background(Color(tag.color), CircleShape))
+            Text(tag.name, style = MaterialTheme.typography.bodyMedium)
+        }
+        IconButton(onClick = archive) {
+            Icon(if (tag.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                if (tag.archived) "Restore ${tag.name}" else "Archive ${tag.name}", Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(checked = value, onCheckedChange = onChange)
     }
 }
 
 @Composable
-private fun DurationDialog(preferences: Preferences, onClose: () -> Unit, onSave: (Preferences) -> Unit) {
-    var focus by remember { mutableStateOf(preferences.focusMinutes.toString()) }
-    var rest by remember { mutableStateOf(preferences.breakMinutes.toString()) }
-    val valid = focus.toIntOrNull() in 1..1440 && rest.toIntOrNull() in 1..1440
-    AlertDialog(onDismissRequest = onClose, title = { Text("Session durations") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedTextField(focus, { focus = it }, label = { Text("Focus minutes") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            OutlinedTextField(rest, { rest = it }, label = { Text("Break minutes") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            Text("Choose 1–1,440 minutes. The current timer keeps its duration.", color = Muted)
-        }
-    }, confirmButton = { TextButton(enabled = valid, onClick = { onSave(preferences.copy(focusMinutes = focus.toInt(), breakMinutes = rest.toInt())) }) { Text("Save") } },
+private fun DurationDialog(preferences: Preferences, mode: TimerMode, onClose: () -> Unit, onSave: (Preferences) -> Unit) {
+    var minutes by remember { mutableStateOf((if (mode == TimerMode.FOCUS) preferences.focusMinutes else preferences.breakMinutes).toString()) }
+    val valid = (minutes.toIntOrNull() ?: 0) in 1..1440
+    AlertDialog(onDismissRequest = onClose,
+        title = { Text(if (mode == TimerMode.FOCUS) "Focus duration" else "Break duration") },
+        text = {
+            OutlinedTextField(minutes, { minutes = it }, label = { Text("Minutes") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = !valid, supportingText = if (!valid) ({ Text("1–1,440 minutes") }) else null)
+        },
+        confirmButton = { TextButton(enabled = valid, onClick = {
+            onSave(if (mode == TimerMode.FOCUS) preferences.copy(focusMinutes = minutes.toInt()) else preferences.copy(breakMinutes = minutes.toInt()))
+        }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
 }
 

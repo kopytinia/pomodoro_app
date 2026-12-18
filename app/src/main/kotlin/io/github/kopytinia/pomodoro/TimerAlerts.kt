@@ -56,7 +56,7 @@ class TimerAlerts(private val context: Context) : AlertController {
         val title = if (mode == TimerMode.FOCUS) "Focus complete" else "Break complete"
         notifications.notify(2, NotificationCompat.Builder(context, channelId)
             .setSmallIcon(io.github.kopytinia.pomodoro.R.drawable.ic_timer_notification)
-            .setContentTitle(title).setContentText("Your next session starts when you're ready.")
+            .setContentTitle(title)
             .setContentIntent(open).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ALARM).build())
     }
 }
