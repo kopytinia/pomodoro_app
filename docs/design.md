@@ -81,6 +81,9 @@ pages, keeping exactly three top-level pages.
 
 - Current mode: Focus or Break.
 - Large remaining-time display and a thin black progress ring.
+- Center the remaining-time digits themselves in the ring. Position the mode
+  and status above them, and the optional tag/reset control below; these labels
+  must not shift the clock.
 - Duration controls while idle.
 - Optional tag selector for focus.
 - Idle: two bottom icon controls, Start (play) and Skip (next).
@@ -154,6 +157,19 @@ For example, focus from 09:00 to 09:10, pause until 09:15, then focus until 09:3
 records one session with 25 minutes of focus across a 30-minute overall span.
 A session with no active elapsed time adds no focus event.
 
+### Notification controls
+
+- While a focus session or break is running or paused, show a silent ongoing
+  notification with its mode and remaining time. Expanding it exposes Pause or
+  Resume, Save & break (Finish for breaks), and Discard.
+- Actions operate without opening the app. Saving selects the next mode but
+  does not start it. Discard keeps the same mode and records nothing.
+- Bind each action to its session ID. Ignore actions from earlier sessions,
+  and make repeated or simultaneous saves harmless.
+- Remove the ongoing notification when the session ends. Natural completion
+  retains the existing sound/vibration completion alert. Timer controls have
+  their own silent notification channel and use the existing notification permission.
+
 ### Proposed reliability requirements
 
 - Locking the phone, changing pages, and switching apps do not reset the timer.
@@ -205,6 +221,9 @@ A session with no active elapsed time adds no focus event.
   and the visualization. Omit the repeated page heading, Recorded focus title,
   scale caption, global tag legend, Today button, and inline session management.
   Tapping the period title returns to the current period.
+- Keep period navigation and Week / Month / Year at the bottom, above the app's
+  navigation bar. The progress display occupies the space above them. In day
+  details, keep the Add control at the bottom of the sheet as well.
 - Tapping a day opens a details sheet with its total, tag breakdown, and saved
   focus events. Add, edit, and delete history remain available there.
 

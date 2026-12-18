@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,14 +117,21 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
                     onMinutesChanged = { oneTimeMinutes = it.takeUnless { value -> value == defaultMinutes } },
                     modifier = Modifier.size(ringSize),
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val clockSize = if (ringSize >= 300.dp) 64.sp else 56.sp
+                    Text("%02d:%02d".format(seconds / 60, seconds % 60), Modifier.align(Alignment.Center),
+                        fontSize = clockSize, lineHeight = clockSize, fontWeight = FontWeight.Normal,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
+                    Column(Modifier.align(Alignment.Center).offset(y = (-66).dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(if (mode == TimerMode.FOCUS) "Focus" else "Break", style = MaterialTheme.typography.labelLarge)
                         if (timer?.paused == true) Text("Paused", style = MaterialTheme.typography.labelMedium)
                         if (timer == null && oneTimeMinutes != null) Text("Next only", style = MaterialTheme.typography.labelMedium)
                         if (timer == null && oneTimeMinutes == null && !range.contains(defaultMinutes)) {
                             Text("Saved default", style = MaterialTheme.typography.labelMedium)
                         }
-                        Text("%02d:%02d".format(seconds / 60, seconds % 60), fontSize = if (ringSize >= 300.dp) 64.sp else 56.sp, fontWeight = FontWeight.Normal)
+                    }
+                    Column(Modifier.align(Alignment.Center).offset(y = 64.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         timer?.tagId?.let { id -> state.tags.find { it.id == id }?.let { Text(it.name) } }
                         if (timer == null && oneTimeMinutes != null) {
                             IconButton(onClick = { oneTimeMinutes = null }) {

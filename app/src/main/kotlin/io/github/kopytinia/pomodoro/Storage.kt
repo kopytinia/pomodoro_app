@@ -139,8 +139,32 @@ class PomodoroRepository(
     suspend fun discard() = change { state, _ -> state.copy(timer = null, nextMode = state.timer?.mode ?: state.nextMode) }
     suspend fun endAndSave() = change { state, now ->
         val timer = state.timer ?: return@change state
-        val event = TimerEngine.savedEvent(timer, now, completed = timer.remaining(now) == 0L)
-        state.copy(timer = null, events = if (event == null) state.events else state.events + event, nextMode = timer.mode.next())
+        finishedState(state, timer, now, completed = timer.remaining(now) == 0L)
+    }
+
+    /** A notification from an earlier session must never operate on its replacement. */
+    suspend fun notificationAction(expectedId: String, action: TimerNotificationAction) {
+        var completed: TimerMode? = null
+        change { state, now ->
+            val timer = state.timer ?: return@change state
+            if (timer.id != expectedId) return@change state
+            if (!timer.paused && timer.remaining(now) == 0L) {
+                completed = timer.mode
+                return@change finishedState(state, timer, now, completed = true)
+            }
+            when (action) {
+                TimerNotificationAction.PAUSE -> if (timer.paused) state else state.copy(timer = TimerEngine.pause(timer, now))
+                TimerNotificationAction.RESUME -> if (!timer.paused) state else state.copy(timer = TimerEngine.resume(timer, now))
+                TimerNotificationAction.SAVE -> finishedState(state, timer, now, completed = false)
+                TimerNotificationAction.DISCARD -> state.copy(timer = null, nextMode = timer.mode)
+            }
+        }
+        completed?.let { mode -> snapshot.value?.preferences?.let { alerts.finished(mode, it) } }
+    }
+
+    private fun finishedState(state: AppSnapshot, timer: ActiveTimer, now: ClockReading, completed: Boolean): AppSnapshot {
+        val event = TimerEngine.savedEvent(timer, now, completed)
+        return state.copy(timer = null, events = if (event == null) state.events else state.events + event, nextMode = timer.mode.next())
     }
 
     suspend fun completeIfDue(expectedId: String? = null) {
@@ -149,9 +173,8 @@ class PomodoroRepository(
             val timer = state.timer ?: return@change state
             if (expectedId != null && timer.id != expectedId) return@change state
             if (timer.paused || timer.remaining(now) > 0) return@change state
-            val event = TimerEngine.savedEvent(timer, now, completed = true)
             finished = timer.mode
-            state.copy(timer = null, events = if (event == null) state.events else state.events + event, nextMode = timer.mode.next())
+            finishedState(state, timer, now, completed = true)
         }
         finished?.let { mode -> snapshot.value?.preferences?.let { alerts.finished(mode, it) } }
     }

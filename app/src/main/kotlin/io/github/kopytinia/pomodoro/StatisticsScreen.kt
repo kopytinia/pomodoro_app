@@ -37,6 +37,7 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
     var showDay by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<FocusEvent?>(null) }
     var adding by remember { mutableStateOf(false) }
+    val daySheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val anchor = LocalDate.ofEpochDay(anchorEpoch)
     val first = when (period) {
         0 -> anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -57,24 +58,6 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Week", "Month", "Year").forEachIndexed { index, label ->
-                FilterChip(selected = period == index, onClick = { period = index }, label = { Text(label) })
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
-                anchorEpoch = when (period) { 0 -> anchor.minusWeeks(1); 1 -> anchor.minusMonths(1); else -> anchor.minusYears(1) }.toEpochDay()
-            }) { Icon(Icons.Outlined.ChevronLeft, "Previous period") }
-            TextButton(onClick = { anchorEpoch = today.toEpochDay() }, modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
-                Text(periodTitle, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { contentDescription = "$periodTitle. Return to current period" })
-            }
-            IconButton(onClick = {
-                anchorEpoch = when (period) { 0 -> anchor.plusWeeks(1); 1 -> anchor.plusMonths(1); else -> anchor.plusYears(1) }.toEpochDay()
-            }) { Icon(Icons.Outlined.ChevronRight, "Next period") }
-        }
         Text("$periodMinutes min", style = MaterialTheme.typography.headlineLarge,
             modifier = Modifier.semantics { contentDescription = "$periodMinutes minutes of focus in this period" })
         when (period) {
@@ -107,9 +90,27 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
                 }
             }
         }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
+                anchorEpoch = when (period) { 0 -> anchor.minusWeeks(1); 1 -> anchor.minusMonths(1); else -> anchor.minusYears(1) }.toEpochDay()
+            }) { Icon(Icons.Outlined.ChevronLeft, "Previous period") }
+            TextButton(onClick = { anchorEpoch = today.toEpochDay() }, modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
+                Text(periodTitle, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { contentDescription = "$periodTitle. Return to current period" })
+            }
+            IconButton(onClick = {
+                anchorEpoch = when (period) { 0 -> anchor.plusWeeks(1); 1 -> anchor.plusMonths(1); else -> anchor.plusYears(1) }.toEpochDay()
+            }) { Icon(Icons.Outlined.ChevronRight, "Next period") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Week", "Month", "Year").forEachIndexed { index, label ->
+                FilterChip(selected = period == index, onClick = { period = index }, label = { Text(label) })
+            }
+        }
     }
     if (showDay && !adding && editing == null) {
-        ModalBottomSheet(onDismissRequest = { showDay = false }, containerColor = Panel) {
+        ModalBottomSheet(onDismissRequest = { showDay = false }, sheetState = daySheet, containerColor = Panel) {
             DayDetails(state, selected, zone, onAdd = { adding = true }, onEdit = { editing = it })
         }
     }
@@ -185,44 +186,48 @@ private fun DayDetails(state: AppSnapshot, day: LocalDate, zone: ZoneId, onAdd: 
     val events = remember(state.events, day, zone) {
         state.events.filter { History.onDay(it, day, zone) }.sortedByDescending { it.startMs }
     }
-    LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.7f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(day.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy")), style = MaterialTheme.typography.titleMedium)
-                    Text(formatDuration(parts.values.sum()), style = MaterialTheme.typography.headlineSmall)
-                }
-                IconButton(onClick = onAdd, enabled = day <= LocalDate.now(zone)) { Icon(Icons.Outlined.Add, "Add focus event") }
-            }
-        }
-        if (parts.isNotEmpty()) item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                parts.entries.filter { it.value > 0 }.sortedBy { it.key.orEmpty() }.forEach { (tagId, duration) ->
-                    val tag = state.tags.find { it.id == tagId }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.size(8.dp).background(tag?.let { Color(it.color) } ?: Color(0xFF8992A6), RoundedCornerShape(3.dp)))
-                        Text("${tag?.name ?: "Untagged"} · ${formatDuration(duration)}", style = MaterialTheme.typography.labelSmall, color = Muted)
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.7f)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(day.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy")), style = MaterialTheme.typography.titleMedium)
+                        Text(formatDuration(parts.values.sum()), style = MaterialTheme.typography.headlineSmall)
                     }
                 }
             }
-        }
-        if (events.isEmpty()) item { Text("No sessions", color = Muted) }
-        items(events, key = { it.id }) { event ->
-            val tag = state.tags.find { it.id == event.tagId }
-            val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
-            val from = Instant.ofEpochMilli(event.startMs).atZone(zone).format(timeFormat)
-            val to = Instant.ofEpochMilli(event.endMs).atZone(zone).format(timeFormat)
-            Row(Modifier.fillMaxWidth().clickable { onEdit(event) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(4.dp).height(36.dp).background(tag?.let { Color(it.color) } ?: Muted, RoundedCornerShape(4.dp)))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(tag?.name ?: "Untagged", fontWeight = FontWeight.Medium)
-                    Text("$from – $to", color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (parts.isNotEmpty()) item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    parts.entries.filter { it.value > 0 }.sortedBy { it.key.orEmpty() }.forEach { (tagId, duration) ->
+                        val tag = state.tags.find { it.id == tagId }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box(Modifier.size(8.dp).background(tag?.let { Color(it.color) } ?: Color(0xFF8992A6), RoundedCornerShape(3.dp)))
+                            Text("${tag?.name ?: "Untagged"} · ${formatDuration(duration)}", style = MaterialTheme.typography.labelSmall, color = Muted)
+                        }
+                    }
                 }
-                Text(formatDuration(event.durationMs))
-                Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
             }
+            if (events.isEmpty()) item { Text("No sessions", color = Muted) }
+            items(events, key = { it.id }) { event ->
+                val tag = state.tags.find { it.id == event.tagId }
+                val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
+                val from = Instant.ofEpochMilli(event.startMs).atZone(zone).format(timeFormat)
+                val to = Instant.ofEpochMilli(event.endMs).atZone(zone).format(timeFormat)
+                Row(Modifier.fillMaxWidth().clickable { onEdit(event) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(4.dp).height(36.dp).background(tag?.let { Color(it.color) } ?: Muted, RoundedCornerShape(4.dp)))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(tag?.name ?: "Untagged", fontWeight = FontWeight.Medium)
+                        Text("$from – $to", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(formatDuration(event.durationMs))
+                    Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = onAdd, enabled = day <= LocalDate.now(zone)) { Icon(Icons.Outlined.Add, "Add focus event") }
         }
     }
 }

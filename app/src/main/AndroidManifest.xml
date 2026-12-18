@@ -19,6 +19,7 @@
             </intent-filter>
         </activity>
         <receiver android:name=".TimerReceiver" android:exported="false" />
+        <receiver android:name=".TimerActionReceiver" android:exported="false" />
         <receiver android:name=".RecoveryReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

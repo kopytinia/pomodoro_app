@@ -256,3 +256,49 @@ current period. A day's details sheet and Add/Cancel were exercised without
 saving an event. Start's center matches the screen center and Skip is smaller
 and on its right. The app was left idle in Focus with the original 25-minute
 duration and Studying tag selected; saved history was unchanged.
+
+## Reachable controls and timer notifications
+
+Statistics places its period navigation and Week/Month/Year controls below the
+progress visualization, just above the app navigation bar. The day sheet also
+keeps Add in a fixed bottom row and opens fully so that row remains visible.
+The countdown text is independently centered in the timer ring; mode and status
+sit above it, while tag/reset controls sit below. Their appearance cannot move
+the numeric clock off center.
+
+An active or paused timer posts a silent ongoing notification on a separate
+Timer controls channel. Android's chronometer renders its running countdown;
+paused notifications show a fixed remaining time. Expanded notifications offer
+Pause/Resume, Save & break (Finish during breaks), and Discard. Each immutable
+PendingIntent targets a non-exported receiver and includes the session ID in
+its identity. The receiver uses the application coroutine scope and the same
+transactional repository as the UI; it does not depend on a visible activity.
+Obsolete session actions and repeated Resume/Pause calls do nothing. Concurrent
+saves persist one event. An action arriving at the deadline completes the timer
+once instead of leaving a paused zero-second timer. Ending a timer removes the
+ongoing notification; natural completion keeps its existing completion alert.
+
+AlarmManager still schedules completion, so this does not add a polling service
+or a new permission. Standard Android notification/channel permissions apply.
+There is no database-schema or backup-format change.
+
+Verification: the core tests and all 19 isolated phone repository tests pass.
+Five new tests cover notification pause/resume accounting, obsolete actions,
+concurrent saves, repository recreation, and actions at the completion deadline.
+The phone tests were run through AndroidJUnitRunner directly, using the built
+test APK rather than downloading Gradle's optional unified test platform host
+plugin. The final APK builds and Android lint has no errors.
+
+On the HONOR 600, the expanded notification's live countdown and three actions
+were inspected. Pause switched to Resume and froze the remaining time. Resume
+worked after killing the background application process. Finish selected idle
+Focus; Discard kept Break selected. Both removed the ongoing notification and
+the temporary breaks added no focus history. The owner's current 60/10-minute
+saved durations were preserved. The centered countdown's layout bounds match
+the ring center within one physical pixel.
+
+Final layout checks confirmed all 31 dates in both five- and six-row months,
+all twelve Year groups, and the period controls in the bottom reach area. Day
+details expose Add at the bottom without an extra sheet expansion; Add/Cancel
+works without saving. The app was left idle in Focus, the temporary test package
+was removed, and no focus history was added or changed.

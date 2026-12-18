@@ -18,6 +18,8 @@ interface AlertController {
     fun finished(mode: TimerMode, preferences: Preferences)
 }
 
+enum class TimerNotificationAction { PAUSE, RESUME, SAVE, DISCARD }
+
 class TimerAlerts(private val context: Context) : AlertController {
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
@@ -27,6 +29,7 @@ class TimerAlerts(private val context: Context) : AlertController {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     override fun schedule(timer: ActiveTimer?, clock: ClockReading) {
+        ongoing(timer, clock)
         alarms.cancel(alarmIntent())
         if (timer == null || timer.paused) return
         val trigger = clock.elapsedMs + timer.remaining(clock)
@@ -37,6 +40,47 @@ class TimerAlerts(private val context: Context) : AlertController {
         } catch (_: SecurityException) {
             alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
         }
+    }
+
+    private fun ongoing(timer: ActiveTimer?, clock: ClockReading) {
+        if (timer == null) {
+            notifications.cancel(1)
+            return
+        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        notifications.createNotificationChannel(NotificationChannel("timer_controls", "Timer controls", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Countdown and controls for the current focus session or break"
+            setSound(null, null)
+            enableVibration(false)
+        })
+        notifications.cancel(2)
+        val modeName = if (timer.mode == TimerMode.FOCUS) "Focus" else "Break"
+        val remaining = timer.remaining(clock)
+        val seconds = (remaining + 999) / 1000
+        val notification = NotificationCompat.Builder(context, "timer_controls")
+            .setSmallIcon(R.drawable.ic_timer_notification)
+            .setContentTitle(if (timer.paused) "$modeName paused" else modeName)
+            .setContentText(if (timer.paused) "%02d:%02d remaining".format(seconds / 60, seconds % 60) else "${timer.plannedMs / 60_000L} min timer")
+            .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+            .setAllowSystemGeneratedContextualActions(false)
+            .setShowWhen(!timer.paused).setUsesChronometer(!timer.paused).setChronometerCountDown(true)
+            .setWhen(clock.wallMs + remaining)
+            .addAction(0, if (timer.paused) "Resume" else "Pause",
+                actionIntent(timer, if (timer.paused) TimerNotificationAction.RESUME else TimerNotificationAction.PAUSE))
+            .addAction(0, if (timer.mode == TimerMode.FOCUS) "Save & break" else "Finish",
+                actionIntent(timer, TimerNotificationAction.SAVE))
+            .addAction(0, "Discard", actionIntent(timer, TimerNotificationAction.DISCARD))
+            .build()
+        notifications.notify(1, notification)
+    }
+
+    private fun actionIntent(timer: ActiveTimer, action: TimerNotificationAction): PendingIntent {
+        val intent = Intent(context, TimerActionReceiver::class.java)
+            .setData(Uri.Builder().scheme("pomodoro").authority("timer").appendPath(timer.id).appendPath(action.name).build())
+            .putExtra("timer_id", timer.id).putExtra("timer_action", action.name)
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     override fun finished(mode: TimerMode, preferences: Preferences) {
@@ -58,6 +102,24 @@ class TimerAlerts(private val context: Context) : AlertController {
             .setSmallIcon(io.github.kopytinia.pomodoro.R.drawable.ic_timer_notification)
             .setContentTitle(title)
             .setContentIntent(open).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ALARM).build())
+    }
+}
+
+class TimerActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra("timer_id")?.takeIf { it.isNotBlank() } ?: return
+        val action = TimerNotificationAction.entries.find { it.name == intent.getStringExtra("timer_action") } ?: return
+        val pending = goAsync()
+        val app = context.applicationContext as PomodoroApplication
+        app.scope.launch {
+            try {
+                app.repository.initialize()
+                app.repository.notificationAction(id, action)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                app.repository.message.value = "Couldn't update the timer. Open Pomodoro and try again."
+            } finally { pending.finish() }
+        }
     }
 }
 

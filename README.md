@@ -17,11 +17,13 @@ screen structure, data transfer, and open decisions.
 - Configurable focus and break durations; every session starts manually.
 - Circular one-time picker: focus 5–120 minutes in five-minute steps; breaks 5–30 minutes in one-minute steps.
 - Icon-only Start/Skip and Pause/Discard/Save & continue controls.
+- Countdown and Pause/Resume, Save/Finish, and Discard actions in the timer notification.
 - Pause/resume during focus and breaks; paused time does not count toward focus totals.
 - One optional tag per focus session.
 - Saving advances to the next mode; discarding keeps the current mode. All starts remain manual.
 - Editable history, including adding and deleting past events.
 - Daily progress shown as colored rectangles in week, month, and year views.
+- Full-screen progress views with navigation controls at the bottom for one-handed use.
 - System sounds and vibration at the end of a timer.
 - Local storage with portable backup and restore.
 - Minimal white interface with black text, green controls, and expandable settings.

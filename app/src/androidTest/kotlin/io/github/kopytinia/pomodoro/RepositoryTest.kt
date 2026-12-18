@@ -216,6 +216,73 @@ class RepositoryTest {
         assertEquals(before, repository.snapshot.value)
     }
 
+    @Test fun notificationPauseResumeAndSaveExcludePausedTime() = runBlocking {
+        repository.start(TimerMode.FOCUS, "reading")
+        val id = repository.snapshot.value!!.timer!!.id
+        seconds = 60
+        repository.notificationAction(id, TimerNotificationAction.PAUSE)
+        assertTrue(repository.snapshot.value!!.timer!!.paused)
+        val paused = repository.snapshot.value
+        repository.notificationAction(id, TimerNotificationAction.PAUSE)
+        assertEquals(paused, repository.snapshot.value)
+        seconds = 300
+        repository.notificationAction(id, TimerNotificationAction.RESUME)
+        repository.notificationAction(id, TimerNotificationAction.RESUME)
+        seconds = 360
+        repository.notificationAction(id, TimerNotificationAction.SAVE)
+        assertNull(repository.snapshot.value!!.timer)
+        assertEquals(TimerMode.BREAK, repository.snapshot.value!!.nextMode)
+        assertEquals(120_000L, repository.snapshot.value!!.events.single().durationMs)
+        assertEquals(2, repository.snapshot.value!!.events.single().intervals.size)
+    }
+
+    @Test fun staleNotificationActionsCannotChangeANewerSession() = runBlocking {
+        repository.start(TimerMode.FOCUS, null)
+        val oldId = repository.snapshot.value!!.timer!!.id
+        repository.discard()
+        repository.start(TimerMode.BREAK, null)
+        val next = repository.snapshot.value
+        for (action in TimerNotificationAction.entries) repository.notificationAction(oldId, action)
+        assertEquals(next, repository.snapshot.value)
+    }
+
+    @Test fun concurrentNotificationSavesRecordOnlyOneEvent() = runBlocking {
+        repository.start(TimerMode.FOCUS, null)
+        val id = repository.snapshot.value!!.timer!!.id
+        seconds = 90
+        coroutineScope { repeat(10) { launch(Dispatchers.Default) { repository.notificationAction(id, TimerNotificationAction.SAVE) } } }
+        assertEquals(90_000L, repository.snapshot.value!!.events.single().durationMs)
+        assertNull(repository.snapshot.value!!.timer)
+        assertEquals(TimerMode.BREAK, repository.snapshot.value!!.nextMode)
+    }
+
+    @Test fun notificationDiscardAfterRepositoryReloadLeavesNoHistory() = runBlocking {
+        repository.start(TimerMode.FOCUS, null)
+        val id = repository.snapshot.value!!.timer!!.id
+        seconds = 30
+        val reloaded = newRepository()
+        reloaded.initialize()
+        reloaded.notificationAction(id, TimerNotificationAction.DISCARD)
+        reloaded.completeIfDue(id)
+        assertNull(reloaded.snapshot.value!!.timer)
+        assertEquals(TimerMode.FOCUS, reloaded.snapshot.value!!.nextMode)
+        assertTrue(reloaded.snapshot.value!!.events.isEmpty())
+    }
+
+    @Test fun notificationAtDeadlineCompletesOnlyOnceAndKeepsManualStart() = runBlocking {
+        repository.preferences(Preferences(focusMinutes = 1))
+        repository.start(TimerMode.FOCUS, null)
+        val id = repository.snapshot.value!!.timer!!.id
+        seconds = 90
+        repository.notificationAction(id, TimerNotificationAction.PAUSE)
+        repository.completeIfDue(id)
+        repository.notificationAction(id, TimerNotificationAction.SAVE)
+        assertEquals(60_000L, repository.snapshot.value!!.events.single().durationMs)
+        assertEquals(listOf(TimerMode.FOCUS), alerts.completions)
+        assertNull(repository.snapshot.value!!.timer)
+        assertEquals(TimerMode.BREAK, repository.snapshot.value!!.nextMode)
+    }
+
     private class FakeAlerts : AlertController {
         val completions = mutableListOf<TimerMode>()
         override fun preciseAllowed() = true
