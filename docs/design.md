@@ -91,8 +91,9 @@ pages, keeping exactly three top-level pages.
 - One compact Today row at the top with recorded focus time in whole minutes
   (rounded down, including `0 min`). No greeting or page slogan.
 - The circular timer fills the available content width, up to 340 dp. Use a
-  48 dp tag selector below it and two equal 100 dp idle action buttons. Keep the
-  content near the top and the actions near the bottom with less unused space.
+  48 dp tag selector below it. Center the 112 dp Start button on the screen;
+  place the less-used 64 dp Skip button on its right. Keep the content near the
+  top and the actions near the bottom with less unused space.
 - Running controls use an 88 dp Pause/Resume button and 80 dp side buttons so
   all three remain comfortably visible together. Small viewports can scroll.
 
@@ -190,16 +191,22 @@ A session with no active elapsed time adds no focus event.
 - One upright bar per day; total height represents recorded focus duration.
 - Colored segments show the contribution of each tag. Untagged time has its own
   neutral color. Color is supplemented with text labels and exact durations.
-- All bars in the selected period share a linear scale. Display the scale and
-  exact values; do not imply that heights in independently scaled periods are
-  directly comparable.
+- All bars in the selected period share a linear scale, normalized to that
+  period's busiest day. Heights in independently scaled periods are not directly
+  comparable. Keep exact values and tag breakdowns in the day details sheet.
 - Days with no focus remain visible as an empty baseline marker.
-- Week view contains seven daily bars. Month view contains every date. Year view
-  groups daily bars by month, using a scrollable layout to keep days selectable.
+- Week view contains seven daily bars. Month view is a Monday-first calendar
+  grid with four to six rows that fits entirely above bottom navigation. Year
+  view is a compact three-column, four-row arrangement of monthly bar groups;
+  tapping a month opens its calendar. None of these overview pages scroll.
 - The period selector supports Week / Month / Year and moving to earlier or
   later periods. The screen also shows the period's total focus duration.
-- Tapping a day shows its total, tag breakdown, and saved focus events. This is
-  also the entry point for adding or editing history.
+- The main page shows only Week / Month / Year, period navigation, total minutes,
+  and the visualization. Omit the repeated page heading, Recorded focus title,
+  scale caption, global tag legend, Today button, and inline session management.
+  Tapping the period title returns to the current period.
+- Tapping a day opens a details sheet with its total, tag breakdown, and saved
+  focus events. Add, edit, and delete history remain available there.
 
 Themes receive the same daily totals and tag breakdown. Forest and jar artwork
 must not change stored events or how time is counted. The proposed initial theme

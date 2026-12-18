@@ -87,7 +87,7 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewportHeight = maxHeight
         val ringSize = (maxWidth - 40.dp).coerceAtMost(340.dp)
-        val actionsHeight = if (timer == null) 100.dp else 88.dp
+        val actionsHeight = if (timer == null) 112.dp else 88.dp
         val contentHeight = (viewportHeight - actionsHeight - 56.dp).coerceAtLeast(0.dp)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = viewportHeight)
             .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -161,16 +161,18 @@ private fun TimerActions(
 ) {
     val modeName = if (mode == TimerMode.FOCUS) "focus" else "break"
     val nextName = if (mode.next() == TimerMode.FOCUS) "focus" else "break"
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (timer == null) 24.dp else 16.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically) {
-        if (timer == null) {
-            FilledIconButton(onClick = onStart, modifier = Modifier.size(100.dp)) {
-                Icon(Icons.Outlined.PlayArrow, "Start $modeName", Modifier.size(48.dp))
+    if (timer == null) {
+        Box(Modifier.fillMaxWidth().height(112.dp), contentAlignment = Alignment.Center) {
+            FilledIconButton(onClick = onStart, modifier = Modifier.size(112.dp)) {
+                Icon(Icons.Outlined.PlayArrow, "Start $modeName", Modifier.size(56.dp))
             }
-            OutlinedIconButton(onClick = onSkip, modifier = Modifier.size(100.dp)) {
-                Icon(Icons.Outlined.SkipNext, "Skip to $nextName", Modifier.size(48.dp))
+            OutlinedIconButton(onClick = onSkip, modifier = Modifier.align(Alignment.CenterEnd).size(64.dp)) {
+                Icon(Icons.Outlined.SkipNext, "Skip to $nextName", Modifier.size(32.dp))
             }
-        } else {
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
             OutlinedIconButton(onClick = onDiscard, modifier = Modifier.size(80.dp)) {
                 Icon(Icons.Outlined.Close, "Discard session", Modifier.size(36.dp))
             }

@@ -17,18 +17,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.kopytinia.pomodoro.core.*
 import java.time.*
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
     val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
     var period by rememberSaveable { mutableIntStateOf(0) }
-    var anchorEpoch by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
-    var selectedEpoch by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    var anchorEpoch by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    var selectedEpoch by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    var showDay by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<FocusEvent?>(null) }
     var adding by remember { mutableStateOf(false) }
     val anchor = LocalDate.ofEpochDay(anchorEpoch)
@@ -39,131 +45,184 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
     }
     val end = when (period) { 0 -> first.plusWeeks(1); 1 -> first.plusMonths(1); else -> first.plusYears(1) }
     val selected = LocalDate.ofEpochDay(selectedEpoch)
-    LaunchedEffect(first, end) {
-        if (selected < first || selected >= end) selectedEpoch = first.toEpochDay()
-    }
     val totals = remember(state.events, first, end, zone) { History.dailyTotals(state.events, first, end, zone) }
     val scale = totals.values.maxOfOrNull { it.values.sum() }?.coerceAtLeast(60_000L) ?: 60_000L
-    val dayEvents = remember(state.events, selected, zone) {
-        state.events.filter { History.onDay(it, selected, zone) }.sortedByDescending { it.startMs }
-    }
+    val periodMinutes = totals.values.sumOf { it.values.sum() } / 60_000L
     val periodTitle = when (period) {
         0 -> "${first.format(DateTimeFormatter.ofPattern("d MMM"))} – ${end.minusDays(1).format(DateTimeFormatter.ofPattern("d MMM yyyy"))}"
         1 -> first.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
         else -> first.year.toString()
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageTitle("Statistics") }
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Week", "Month", "Year").forEachIndexed { index, label ->
-                    FilterChip(selected = period == index, onClick = { period = index }, label = { Text(label) })
-                }
+    val selectDay: (LocalDate) -> Unit = { selectedEpoch = it.toEpochDay(); showDay = true }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Week", "Month", "Year").forEachIndexed { index, label ->
+                FilterChip(selected = period == index, onClick = { period = index }, label = { Text(label) })
             }
         }
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { anchorEpoch = when (period) { 0 -> anchor.minusWeeks(1); 1 -> anchor.minusMonths(1); else -> anchor.minusYears(1) }.toEpochDay() }) {
-                    Icon(Icons.Outlined.ChevronLeft, "Previous period")
-                }
-                Text(periodTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                IconButton(onClick = { anchorEpoch = when (period) { 0 -> anchor.plusWeeks(1); 1 -> anchor.plusMonths(1); else -> anchor.plusYears(1) }.toEpochDay() }) {
-                    Icon(Icons.Outlined.ChevronRight, "Next period")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
+                anchorEpoch = when (period) { 0 -> anchor.minusWeeks(1); 1 -> anchor.minusMonths(1); else -> anchor.minusYears(1) }.toEpochDay()
+            }) { Icon(Icons.Outlined.ChevronLeft, "Previous period") }
+            TextButton(onClick = { anchorEpoch = today.toEpochDay() }, modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
+                Text(periodTitle, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { contentDescription = "$periodTitle. Return to current period" })
+            }
+            IconButton(onClick = {
+                anchorEpoch = when (period) { 0 -> anchor.plusWeeks(1); 1 -> anchor.plusMonths(1); else -> anchor.plusYears(1) }.toEpochDay()
+            }) { Icon(Icons.Outlined.ChevronRight, "Next period") }
+        }
+        Text("$periodMinutes min", style = MaterialTheme.typography.headlineLarge,
+            modifier = Modifier.semantics { contentDescription = "$periodMinutes minutes of focus in this period" })
+        when (period) {
+            0 -> Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                totals.keys.forEach { day ->
+                    DayBar(day, totals.getValue(day), state.tags, scale, today,
+                        Modifier.weight(1f).fillMaxHeight(), weekday = true, onSelect = selectDay)
                 }
             }
-            TextButton(onClick = { anchorEpoch = LocalDate.now().toEpochDay(); selectedEpoch = anchorEpoch }) { Text("Today") }
-        }
-        item {
-            SectionCard("Recorded focus") {
-                Text(formatDuration(totals.values.sumOf { it.values.sum() }), style = MaterialTheme.typography.headlineLarge, color = Ink)
-                Text("Scale: ${formatDuration(scale)}/day", style = MaterialTheme.typography.bodySmall, color = Muted)
-                if (period != 2) {
-                    totals.keys.toList().chunked(7).forEach { days ->
-                        DayBars(days, totals, state.tags, scale, selected) { selectedEpoch = it.toEpochDay() }
+            1 -> MonthBars(first, totals, state.tags, scale, today, Modifier.weight(1f), selectDay)
+            else -> Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                (1..12).chunked(3).forEach { months ->
+                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        months.forEach { month ->
+                            val start = first.withMonth(month)
+                            val days = totals.keys.filter { it.monthValue == month }
+                            Column(Modifier.weight(1f).fillMaxHeight().semantics {
+                                contentDescription = "${start.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${start.year}. Open month"
+                            }.clickable { anchorEpoch = start.toEpochDay(); period = 1 },
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(start.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()), style = MaterialTheme.typography.labelLarge)
+                                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    days.forEach { day ->
+                                        FocusBar(totals.getValue(day), state.tags, scale, Modifier.weight(1f).fillMaxHeight())
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        if (period == 2) {
-            items((1..12).toList()) { month ->
-                SectionCard(Month.of(month).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())) {
-                    DayBars(totals.keys.filter { it.monthValue == month }, totals, state.tags, scale, selected,
-                        dense = true) { selectedEpoch = it.toEpochDay() }
-                }
-            }
-        }
-        if (totals.values.any { it.isNotEmpty() }) item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf(FocusTag("", "Untagged", 0xFF8992A6)) + state.tags).forEach { tag ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.size(8.dp).background(Color(tag.color), RoundedCornerShape(3.dp)))
-                        Text(tag.name, style = MaterialTheme.typography.labelSmall, color = Muted)
-                    }
-                }
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(selected.format(DateTimeFormatter.ofPattern("EEEE, d MMM")), style = MaterialTheme.typography.titleMedium)
-                    val duration = History.dailyTotals(state.events, selected, selected.plusDays(1), zone).getValue(selected).values.sum()
-                    Text(formatDuration(duration), color = Ink)
-                }
-                FilledTonalButton(onClick = { adding = true }) { Icon(Icons.Outlined.Add, null); Text("Add") }
-            }
-        }
-        if (dayEvents.isEmpty()) item {
-            Text("No sessions", color = Muted)
-        }
-        items(dayEvents, key = { it.id }) { event ->
-            val tag = state.tags.find { it.id == event.tagId }
-            Card(onClick = { editing = event }, colors = CardDefaults.cardColors(containerColor = Panel)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(4.dp).height(42.dp).background(tag?.let { Color(it.color) } ?: Muted, RoundedCornerShape(4.dp)))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(tag?.name ?: "Untagged focus", fontWeight = FontWeight.Medium)
-                        val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
-                        val from = Instant.ofEpochMilli(event.startMs).atZone(zone).format(timeFormat)
-                        val to = Instant.ofEpochMilli(event.endMs).atZone(zone).format(timeFormat)
-                        Text("$from – $to${if (event.intervals.size > 1) " · with pauses" else ""}", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Text(formatDuration(event.durationMs), color = Ink)
-                    Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
-                }
-            }
+    }
+    if (showDay && !adding && editing == null) {
+        ModalBottomSheet(onDismissRequest = { showDay = false }, containerColor = Panel) {
+            DayDetails(state, selected, zone, onAdd = { adding = true }, onEdit = { editing = it })
         }
     }
     if (adding || editing != null) EventEditor(state, editing, selected, model) { adding = false; editing = null }
 }
 
 @Composable
-private fun DayBars(
-    days: List<LocalDate>, totals: Map<LocalDate, Map<String?, Long>>, tags: List<FocusTag>,
-    scale: Long, selected: LocalDate, dense: Boolean = false, onSelect: (LocalDate) -> Unit,
+private fun MonthBars(
+    first: LocalDate, totals: Map<LocalDate, Map<String?, Long>>, tags: List<FocusTag>,
+    scale: Long, today: LocalDate, modifier: Modifier, onSelect: (LocalDate) -> Unit,
 ) {
-    val chartHeight = if (dense) 80.dp else 120.dp
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (dense) 2.dp else 8.dp), verticalAlignment = Alignment.Bottom) {
-        days.forEach { day ->
-            val parts = totals[day].orEmpty()
-            val sum = parts.values.sum()
-            Column(Modifier.weight(1f).semantics {
-                contentDescription = "${day}: ${formatDuration(sum)} of focus"
-            }.clickable { onSelect(day) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.height(chartHeight).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                    if (sum == 0L) Box(Modifier.fillMaxWidth().height(3.dp).background(Track, RoundedCornerShape(3.dp)))
-                    else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Bottom) {
-                        parts.entries.sortedBy { it.key.orEmpty() }.forEach { (tagId, duration) ->
-                            Box(Modifier.fillMaxWidth().height((chartHeight.value * duration / scale).coerceAtLeast(1f).dp)
-                                .background(tags.find { it.id == tagId }?.let { Color(it.color) } ?: Color(0xFF8992A6), RoundedCornerShape(if (dense) 2.dp else 5.dp)))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                if (!dense) Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.labelSmall, color = if (day == selected) Ink else Muted)
-                else Box(Modifier.size(3.dp).background(if (day == selected) Ink else Color.Transparent))
+    val offset = first.dayOfWeek.value - 1
+    val count = first.lengthOfMonth()
+    val rows = (offset + count + 6) / 7
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DayOfWeek.entries.forEach { day ->
+                Text(day.getDisplayName(TextStyle.SHORT, Locale.getDefault()), Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall, color = Muted, textAlign = TextAlign.Center)
             }
         }
-        if (days.size < 7 && !dense) repeat(7 - days.size) { Spacer(Modifier.weight(1f)) }
+        repeat(rows) { row ->
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(7) { column ->
+                    val index = row * 7 + column - offset
+                    if (index in 0 until count) {
+                        val day = first.plusDays(index.toLong())
+                        DayBar(day, totals.getValue(day), tags, scale, today, Modifier.weight(1f).fillMaxHeight(), onSelect = onSelect)
+                    } else Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayBar(
+    day: LocalDate, parts: Map<String?, Long>, tags: List<FocusTag>, scale: Long,
+    today: LocalDate, modifier: Modifier, weekday: Boolean = false, onSelect: (LocalDate) -> Unit,
+) {
+    Column(modifier.semantics(mergeDescendants = true) {
+        contentDescription = "$day: ${formatDuration(parts.values.sum())} of focus"
+    }.clickable { onSelect(day) }, horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FocusBar(parts, tags, scale, Modifier.fillMaxWidth().weight(1f))
+        if (weekday) Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+            style = MaterialTheme.typography.labelSmall, color = Muted)
+        Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
+            color = if (day == today) Ink else Muted)
+    }
+}
+
+@Composable
+private fun FocusBar(parts: Map<String?, Long>, tags: List<FocusTag>, scale: Long, modifier: Modifier) {
+    val sum = parts.values.sum()
+    Box(modifier, contentAlignment = Alignment.BottomCenter) {
+        if (sum == 0L) Box(Modifier.fillMaxWidth().height(3.dp).background(Track, RoundedCornerShape(3.dp)))
+        else Column(Modifier.fillMaxWidth().fillMaxHeight((sum.toFloat() / scale).coerceIn(0f, 1f))) {
+            parts.entries.filter { it.value > 0 }.sortedBy { it.key.orEmpty() }.forEach { (tagId, duration) ->
+                Box(Modifier.fillMaxWidth().weight(duration.toFloat())
+                    .background(tags.find { it.id == tagId }?.let { Color(it.color) } ?: Color(0xFF8992A6), RoundedCornerShape(3.dp)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayDetails(state: AppSnapshot, day: LocalDate, zone: ZoneId, onAdd: () -> Unit, onEdit: (FocusEvent) -> Unit) {
+    val parts = remember(state.events, day, zone) {
+        History.dailyTotals(state.events, day, day.plusDays(1), zone).getValue(day)
+    }
+    val events = remember(state.events, day, zone) {
+        state.events.filter { History.onDay(it, day, zone) }.sortedByDescending { it.startMs }
+    }
+    LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.7f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(day.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy")), style = MaterialTheme.typography.titleMedium)
+                    Text(formatDuration(parts.values.sum()), style = MaterialTheme.typography.headlineSmall)
+                }
+                IconButton(onClick = onAdd, enabled = day <= LocalDate.now(zone)) { Icon(Icons.Outlined.Add, "Add focus event") }
+            }
+        }
+        if (parts.isNotEmpty()) item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                parts.entries.filter { it.value > 0 }.sortedBy { it.key.orEmpty() }.forEach { (tagId, duration) ->
+                    val tag = state.tags.find { it.id == tagId }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(8.dp).background(tag?.let { Color(it.color) } ?: Color(0xFF8992A6), RoundedCornerShape(3.dp)))
+                        Text("${tag?.name ?: "Untagged"} · ${formatDuration(duration)}", style = MaterialTheme.typography.labelSmall, color = Muted)
+                    }
+                }
+            }
+        }
+        if (events.isEmpty()) item { Text("No sessions", color = Muted) }
+        items(events, key = { it.id }) { event ->
+            val tag = state.tags.find { it.id == event.tagId }
+            val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
+            val from = Instant.ofEpochMilli(event.startMs).atZone(zone).format(timeFormat)
+            val to = Instant.ofEpochMilli(event.endMs).atZone(zone).format(timeFormat)
+            Row(Modifier.fillMaxWidth().clickable { onEdit(event) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(4.dp).height(36.dp).background(tag?.let { Color(it.color) } ?: Muted, RoundedCornerShape(4.dp)))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tag?.name ?: "Untagged", fontWeight = FontWeight.Medium)
+                    Text("$from – $to", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(formatDuration(event.durationMs))
+                Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
+            }
+        }
     }
 }

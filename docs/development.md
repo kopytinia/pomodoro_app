@@ -228,3 +228,31 @@ idle Focus/Break layouts, Start, Pause/Resume, Discard, and navigation to Settin
 and back. Both idle buttons and all three active controls fit on screen. The
 temporary break was discarded and the app was left idle in Focus at the saved
 25-minute duration, with no focus history added.
+
+## Progress showcase and control hierarchy
+
+Idle Start is now 112 dp and centered on the screen. The less-used Skip action
+is 64 dp and aligned on the right, independently of the centered primary action.
+Running controls retain their existing sizes and positions.
+
+Statistics is a fixed-height overview with a period selector, date navigation,
+total minutes, and daily bars. Week has seven bars; Month uses a Monday-first
+calendar that allocates the remaining height across four to six rows. Year
+fits twelve monthly groups into a three-column, four-row grid. Bars in the
+displayed period share a scale based on its busiest day. Tag segments retain
+their relative contributions without minimum-height inflation.
+
+Repeated titles, scale copy, the global legend, and inline session management
+are removed from the overview. Tap a date for a details sheet with exact totals,
+tag contributions, saved sessions, and access to the existing add/edit/delete
+dialog. Tap a year month to open its calendar, or the period title to return
+to the current period. The saved history and its counting rules are unchanged.
+
+Verification: the APK builds, existing core tests pass, and Android lint has no
+errors. On the HONOR 600, all 31 dates in December and six-row August 2026 fit
+above bottom navigation. Week and all twelve Year groups are visible, selecting
+a year month opens its calendar, and tapping the period title returns to the
+current period. A day's details sheet and Add/Cancel were exercised without
+saving an event. Start's center matches the screen center and Skip is smaller
+and on its right. The app was left idle in Focus with the original 25-minute
+duration and Studying tag selected; saved history was unchanged.
