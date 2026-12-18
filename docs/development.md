@@ -206,3 +206,25 @@ five-minute break, Start/Skip, three icon-only running controls, break pause/res
 the checkmark returning a break to idle Focus, and X discarding focus while keeping
 Focus selected. Temporary sessions added no focus history. The test package was
 removed and the app was left idle in Focus with the original 25/5-minute defaults.
+
+## Timer layout refinement
+
+Today now appears above the circular timer and displays total recorded focus
+time in whole minutes, rounded down, instead of seconds. History retains its
+original precision. The dial grows with the available width up to 340 dp and
+the countdown uses larger type on the owner's phone. The tag selector has a
+48 dp minimum height. Idle Start and Skip buttons are both 100 dp across,
+approximately one quarter smaller than the reviewed large-button mockup.
+During a session the primary control is 88 dp and the two side controls are
+80 dp so all three fit together. Top alignment removes the former large empty
+header area; short viewports remain scrollable.
+
+The debug APK builds, the existing core tests pass, and Android lint reports
+no errors. The duration dial, timer transitions, saved data, and backup format
+are unchanged.
+
+Live HONOR 600 checks confirmed the whole-minute Today total at the top,
+idle Focus/Break layouts, Start, Pause/Resume, Discard, and navigation to Settings
+and back. Both idle buttons and all three active controls fit on screen. The
+temporary break was discarded and the app was left idle in Focus at the saved
+25-minute duration, with no focus history added.

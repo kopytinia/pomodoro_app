@@ -88,7 +88,13 @@ pages, keeping exactly three top-level pages.
   continue). Keep accessible action labels without visible button text.
 - Remove the top Focus/Break selector. Show the current mode as a small label
   inside the ring; use Skip to change modes while idle.
-- One compact Today row with recorded focus time. No greeting or page slogan.
+- One compact Today row at the top with recorded focus time in whole minutes
+  (rounded down, including `0 min`). No greeting or page slogan.
+- The circular timer fills the available content width, up to 340 dp. Use a
+  48 dp tag selector below it and two equal 100 dp idle action buttons. Keep the
+  content near the top and the actions near the bottom with less unused space.
+- Running controls use an 88 dp Pause/Resume button and 80 dp side buttons so
+  all three remain comfortably visible together. Small viewports can scroll.
 
 “Break duration” is the interpretation of the original request's “pause length.”
 Pausing an active focus session is a separate control from starting a break.

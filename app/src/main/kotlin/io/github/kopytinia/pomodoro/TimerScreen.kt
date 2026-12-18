@@ -45,7 +45,7 @@ fun TagPicker(tags: List<FocusTag>, selected: String?, enabled: Boolean = true, 
     var expanded by remember { mutableStateOf(false) }
     val selectedTag = tags.find { it.id == selected }
     Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)) {
             Icon(Icons.AutoMirrored.Outlined.Label, null)
             Spacer(Modifier.width(8.dp))
@@ -86,13 +86,19 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewportHeight = maxHeight
-        val contentHeight = (viewportHeight - 128.dp).coerceAtLeast(0.dp)
+        val ringSize = (maxWidth - 40.dp).coerceAtMost(340.dp)
+        val actionsHeight = if (timer == null) 100.dp else 88.dp
+        val contentHeight = (viewportHeight - actionsHeight - 56.dp).coerceAtLeast(0.dp)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = viewportHeight)
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.fillMaxWidth().heightIn(min = contentHeight),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically)) {
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Today")
+                    Text("${todayTotal / 60_000L} min", fontWeight = FontWeight.Medium)
+                }
                 if (!notificationsEnabled || !model.repository.alerts.preciseAllowed()) {
                     TextButton(onClick = openSettings, colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
                         Icon(Icons.Outlined.NotificationsOff, null)
@@ -107,7 +113,7 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
                     mode = mode,
                     remainingFraction = (remaining.toFloat() / total).coerceIn(0f, 1f),
                     onMinutesChanged = { oneTimeMinutes = it.takeUnless { value -> value == defaultMinutes } },
-                    modifier = Modifier.size(266.dp),
+                    modifier = Modifier.size(ringSize),
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (mode == TimerMode.FOCUS) "Focus" else "Break", style = MaterialTheme.typography.labelLarge)
@@ -116,7 +122,7 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
                         if (timer == null && oneTimeMinutes == null && !range.contains(defaultMinutes)) {
                             Text("Saved default", style = MaterialTheme.typography.labelMedium)
                         }
-                        Text("%02d:%02d".format(seconds / 60, seconds % 60), fontSize = 56.sp, fontWeight = FontWeight.Normal)
+                        Text("%02d:%02d".format(seconds / 60, seconds % 60), fontSize = if (ringSize >= 300.dp) 64.sp else 56.sp, fontWeight = FontWeight.Normal)
                         timer?.tagId?.let { id -> state.tags.find { it.id == id }?.let { Text(it.name) } }
                         if (timer == null && oneTimeMinutes != null) {
                             IconButton(onClick = { oneTimeMinutes = null }) {
@@ -126,11 +132,7 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
                     }
                 }
                 if (timer == null && mode == TimerMode.FOCUS) TagPicker(state.tags, selectedTag) { selectedTag = it }
-                else if (timer == null) Spacer(Modifier.height(40.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Today")
-                    Text(formatDuration(todayTotal), fontWeight = FontWeight.Medium)
-                }
+                else Spacer(Modifier.height(48.dp))
             }
             TimerActions(
                 timer = timer,
@@ -159,25 +161,25 @@ private fun TimerActions(
 ) {
     val modeName = if (mode == TimerMode.FOCUS) "focus" else "break"
     val nextName = if (mode.next() == TimerMode.FOCUS) "focus" else "break"
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (timer == null) 24.dp else 16.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
         if (timer == null) {
-            FilledIconButton(onClick = onStart, modifier = Modifier.size(64.dp)) {
-                Icon(Icons.Outlined.PlayArrow, "Start $modeName", Modifier.size(32.dp))
+            FilledIconButton(onClick = onStart, modifier = Modifier.size(100.dp)) {
+                Icon(Icons.Outlined.PlayArrow, "Start $modeName", Modifier.size(48.dp))
             }
-            OutlinedIconButton(onClick = onSkip, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Outlined.SkipNext, "Skip to $nextName", Modifier.size(28.dp))
+            OutlinedIconButton(onClick = onSkip, modifier = Modifier.size(100.dp)) {
+                Icon(Icons.Outlined.SkipNext, "Skip to $nextName", Modifier.size(48.dp))
             }
         } else {
-            OutlinedIconButton(onClick = onDiscard, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Outlined.Close, "Discard session", Modifier.size(28.dp))
+            OutlinedIconButton(onClick = onDiscard, modifier = Modifier.size(80.dp)) {
+                Icon(Icons.Outlined.Close, "Discard session", Modifier.size(36.dp))
             }
-            FilledIconButton(onClick = onPauseResume, modifier = Modifier.size(64.dp)) {
+            FilledIconButton(onClick = onPauseResume, modifier = Modifier.size(88.dp)) {
                 Icon(if (timer.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                    if (timer.paused) "Resume" else "Pause", Modifier.size(32.dp))
+                    if (timer.paused) "Resume" else "Pause", Modifier.size(40.dp))
             }
-            OutlinedIconButton(onClick = onSaveContinue, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Outlined.Done, "Save and continue to $nextName", Modifier.size(28.dp))
+            OutlinedIconButton(onClick = onSaveContinue, modifier = Modifier.size(80.dp)) {
+                Icon(Icons.Outlined.Done, "Save and continue to $nextName", Modifier.size(36.dp))
             }
         }
     }
