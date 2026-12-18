@@ -15,6 +15,7 @@ screen structure, data transfer, and open decisions.
 ## Intended first version
 
 - Configurable focus and break durations; every session starts manually.
+- Circular one-time duration picker: 5–120 minutes in five-minute steps.
 - Pause/resume during focus; paused time does not count toward focus totals.
 - One optional tag per focus session.
 - Separate actions to end and save a session or discard it.

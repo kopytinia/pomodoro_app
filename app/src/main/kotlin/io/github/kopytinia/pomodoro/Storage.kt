@@ -117,9 +117,10 @@ class PomodoroRepository(
         if (old.timer != next.timer) alerts.schedule(next.timer, now)
     }
 
-    suspend fun start(mode: TimerMode, tagId: String?) = change { state, now ->
+    suspend fun start(mode: TimerMode, tagId: String?, oneTimeMinutes: Int? = null) = change { state, now ->
         require(state.timer == null) { "End the current session first." }
-        val minutes = if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes
+        oneTimeMinutes?.let(DurationDial::requireValid)
+        val minutes = oneTimeMinutes ?: if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes
         state.copy(timer = TimerEngine.start(mode, minutes, tagId, now))
     }
 

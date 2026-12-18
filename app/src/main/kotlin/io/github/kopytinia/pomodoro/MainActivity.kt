@@ -182,7 +182,8 @@ fun PomodoroRoot(model: MainViewModel) {
                 when (page) {
                     0 -> StatisticsScreen(current, model)
                     1 -> TimerScreen(current, clock, model,
-                        openSettings = { scope.launch { pager.animateScrollToPage(2) } })
+                        openSettings = { scope.launch { pager.animateScrollToPage(2) } },
+                        ringInteractive = pager.currentPage == 1 && !pager.isScrollInProgress)
                     2 -> SettingsScreen(current, model,
                         notificationAllowed = permissionsRevision.let {
                             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

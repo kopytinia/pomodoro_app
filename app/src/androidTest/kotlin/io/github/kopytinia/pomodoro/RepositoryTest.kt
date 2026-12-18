@@ -102,6 +102,46 @@ class RepositoryTest {
         assertNull(reloaded.snapshot.value!!.timer)
     }
 
+    @Test fun oneTimeFocusDurationIsConsumedWithoutChangingDefaults() = runBlocking {
+        val defaults = repository.snapshot.value!!.preferences
+        repository.start(TimerMode.FOCUS, "reading", oneTimeMinutes = 5)
+        assertEquals(300_000L, repository.snapshot.value!!.timer!!.plannedMs)
+        assertEquals(defaults, repository.snapshot.value!!.preferences)
+        seconds = 300
+        repository.completeIfDue()
+        assertEquals(300_000L, repository.snapshot.value!!.events.single().durationMs)
+        repository.start(TimerMode.FOCUS, null)
+        assertEquals(defaults.focusMinutes * 60_000L, repository.snapshot.value!!.timer!!.plannedMs)
+    }
+
+    @Test fun oneTimeBreakDurationDoesNotBecomeTheNextDefault() = runBlocking {
+        repository.start(TimerMode.BREAK, null, oneTimeMinutes = 15)
+        assertEquals(900_000L, repository.snapshot.value!!.timer!!.plannedMs)
+        assertEquals(5, repository.snapshot.value!!.preferences.breakMinutes)
+        repository.discard()
+        repository.start(TimerMode.BREAK, null)
+        assertEquals(300_000L, repository.snapshot.value!!.timer!!.plannedMs)
+        assertTrue(repository.snapshot.value!!.events.isEmpty())
+    }
+
+    @Test fun invalidOneTimeDurationsLeaveTheTimerAndPreferencesAlone() = runBlocking {
+        val before = repository.snapshot.value
+        for (invalid in listOf(0, 4, 7, 121, 125)) {
+            try { repository.start(TimerMode.FOCUS, null, invalid); fail("Invalid override should fail") }
+            catch (_: IllegalArgumentException) { }
+            assertEquals(before, repository.snapshot.value)
+        }
+    }
+
+    @Test fun savedDurationsOutsideTheDialRangeStillWorkWithoutAnOverride() = runBlocking {
+        repository.preferences(Preferences(focusMinutes = 3, breakMinutes = 150))
+        repository.start(TimerMode.FOCUS, null)
+        assertEquals(180_000L, repository.snapshot.value!!.timer!!.plannedMs)
+        repository.discard()
+        repository.start(TimerMode.BREAK, null)
+        assertEquals(9_000_000L, repository.snapshot.value!!.timer!!.plannedMs)
+    }
+
     private class FakeAlerts : AlertController {
         val completions = mutableListOf<TimerMode>()
         override fun preciseAllowed() = true

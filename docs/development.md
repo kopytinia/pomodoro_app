@@ -115,16 +115,18 @@ Keep backups on a laptop or cloud provider before resetting the phone.
 
 ## Verification status
 
-The 12 core unit tests cover pause/resume, early stop, late completion, breaks,
+The 17 core unit tests cover pause/resume, early stop, late completion, breaks,
 zero-duration sessions, monotonic countdown, reboot recovery, midnight and daylight
-saving aggregation, backup round trips, invalid references, and overlap validation.
+saving aggregation, backup round trips, invalid references, overlap validation, and circular-dial
+range, snapping, endpoint, and angle-wrap behavior.
 
 The debug APK and integration test APK build successfully. Android lint has no
 errors; remaining advisories include available dependency upgrades and style
 suggestions. The owner approved installing and testing the app on the HONOR 600.
-All five device integration tests pass: concurrent completion, paused-session
+All nine device integration tests pass: concurrent completion, paused-session
 recovery, discarded-session late callbacks, invalid-restore preservation, and
-backup/restore with timer cancellation. An initial tag-ordering discrepancy after
+backup/restore with timer cancellation, focus/break one-time overrides, invalid
+override rejection, and saved defaults outside the dial range. An initial tag-ordering discrepancy after
 reload was corrected by applying a consistent sort order to repository snapshots.
 The temporary test package has been removed. Notifications and precise alarms
 are enabled for the installed app. Phone smoke checks confirmed that focus can
@@ -157,3 +159,27 @@ The revision builds successfully with no Android lint errors. On the HONOR 600,
 all five settings branches and the focus-duration editor were opened and closed,
 and the simplified Timer and Statistics layouts were inspected. Durations and
 saved history were not changed during these checks.
+
+## One-time duration dial
+
+The idle timer ring doubles as a circular slider from 5 to 120 minutes in five-minute
+steps. It uses a 270-degree arc so minimum and maximum never share a point. Only
+pointer gestures that begin on the ring are claimed; swipes through the middle
+remain available to the page navigator. Dial input is suspended during page
+transitions so moving page coordinates cannot accidentally nudge its value. Angles are unwrapped across the top of the circle and clamped at the endpoints. Accessibility progress actions and keyboard
+arrows use the same range and snapping rules.
+
+The pending override is UI state for the selected mode. Changing modes clears it;
+starting successfully consumes it. Repository start accepts a validated optional
+one-session duration and never writes it to preferences. The selected duration
+is persisted as part of the active timer, so normal pause/resume and process
+recovery preserve it. Backup and database formats are unchanged. Existing saved
+defaults outside the picker range/grid remain available without an override.
+
+Verification for this change: all 17 core tests and nine phone integration tests
+pass, the APK builds, and Android lint reports no errors. Live HONOR 600 checks
+covered both endpoints, five-minute snapping, dragging through the top of the arc,
+reset, mode changes, and preserving an override across page swipes. A temporary
+five-minute focus was started, paused, and discarded; the following focus returned
+to the saved 25-minute duration and the saved break remained five minutes. The
+test package was removed and the app was left idle with no test history added.

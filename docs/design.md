@@ -1,6 +1,6 @@
 # Pomodoro app: product and design document
 
-Version: 0.5 · 2026-12-18 · Status: first implementation in development
+Version: 0.6 · 2026-12-18 · Status: first implementation in development
 
 This document records the owner's requirements and a proposed first version.
 Sections marked **Confirmed** capture explicit requests. Sections marked
@@ -89,6 +89,32 @@ pages, keeping exactly three top-level pages.
 
 “Break duration” is the interpretation of the original request's “pause length.”
 Pausing an active focus session is a separate control from starting a break.
+
+### One-time duration dial
+
+**Confirmed**
+
+- Before starting a period, use a circular slider around the countdown to change
+  the next period's duration once. Its range is **5 minutes to 2 hours**, in
+  **5-minute steps**.
+- The override applies to the selected focus session or break without changing
+  saved duration preferences. A running or paused session cannot be resized.
+
+**Interaction**
+
+- Use a 270-degree arc with separate minimum/maximum endpoints, short step ticks,
+  and a draggable black handle. The center immediately shows the selected time.
+- Touching or dragging the ring adjusts time. Swiping through the middle still
+  changes pages. Suspend dial input during page transitions, and ignore initial
+  touches in the gap between the endpoints.
+- Show a small “Next only” state and reset control when a one-time value is set.
+  Reset returns to the saved value. Changing Focus/Break clears an unused override.
+- Starting successfully consumes the override. Later periods use their saved
+  defaults; manual starts remain required.
+- Saved defaults outside the dial's range/grid remain valid. Show “Saved default”
+  without a misleading handle position until the user chooses a dial value.
+- After starting, the ring becomes the existing progress indicator. Screen-reader
+  adjustment and arrow keys use the same five-minute increments as touch.
 
 ### Proposed session lifecycle
 

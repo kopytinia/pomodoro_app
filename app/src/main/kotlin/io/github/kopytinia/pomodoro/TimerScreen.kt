@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,8 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -68,7 +65,7 @@ fun TagPicker(tags: List<FocusTag>, selected: String?, enabled: Boolean = true, 
 }
 
 @Composable
-fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, openSettings: () -> Unit) {
+fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, openSettings: () -> Unit, ringInteractive: Boolean) {
     var nextModeName by rememberSaveable { mutableStateOf(TimerMode.FOCUS.name) }
     var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -77,10 +74,13 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
     val notificationsEnabled = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     val nextMode = TimerMode.valueOf(nextModeName)
     val mode = timer?.mode ?: nextMode
+    var oneTimeMinutes by rememberSaveable(mode) { mutableStateOf<Int?>(null) }
+    val defaultMinutes = if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes
     LaunchedEffect(timer?.id) {
         timer?.let { nextModeName = if (it.mode == TimerMode.FOCUS) TimerMode.BREAK.name else TimerMode.FOCUS.name }
     }
-    val total = timer?.plannedMs ?: (if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes) * 60_000L
+    val selectedMinutes = oneTimeMinutes ?: defaultMinutes
+    val total = timer?.plannedMs ?: selectedMinutes * 60_000L
     val remaining = timer?.remaining(clock) ?: total
     val seconds = (remaining + 999) / 1000
     val zone = ZoneId.systemDefault()
@@ -104,21 +104,37 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
             }
         }
         Spacer(Modifier.height(8.dp))
-        Box(Modifier.size(266.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().padding(8.dp)) {
-                drawArc(Track, -90f, 360f, false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-                val progress = if (timer == null) 1f else (remaining.toFloat() / total).coerceIn(0f, 1f)
-                drawArc(Ink, -90f, 360f * progress, false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-            }
+        TimerRing(
+            enabled = timer == null,
+            interactive = ringInteractive,
+            minutes = selectedMinutes,
+            mode = mode,
+            remainingFraction = (remaining.toFloat() / total).coerceIn(0f, 1f),
+            onMinutesChanged = { oneTimeMinutes = it.takeUnless { value -> value == defaultMinutes } },
+            modifier = Modifier.size(266.dp),
+        ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (timer?.paused == true) Text("Paused", style = MaterialTheme.typography.labelLarge)
+                if (timer == null && oneTimeMinutes != null) Text("Next only", style = MaterialTheme.typography.labelMedium)
+                if (timer == null && oneTimeMinutes == null &&
+                    (defaultMinutes !in DurationDial.MIN_MINUTES..DurationDial.MAX_MINUTES || defaultMinutes % DurationDial.STEP_MINUTES != 0)) {
+                    Text("Saved default", style = MaterialTheme.typography.labelMedium)
+                }
                 Text("%02d:%02d".format(seconds / 60, seconds % 60), fontSize = 56.sp, fontWeight = FontWeight.Normal)
                 timer?.tagId?.let { id -> state.tags.find { it.id == id }?.let { Text(it.name) } }
+                if (timer == null && oneTimeMinutes != null) {
+                    IconButton(onClick = { oneTimeMinutes = null }) {
+                        Icon(Icons.Outlined.Restore, "Use saved duration: $defaultMinutes minutes", Modifier.size(20.dp))
+                    }
+                }
             }
         }
         if (timer == null) {
             if (mode == TimerMode.FOCUS) TagPicker(state.tags, selectedTag) { selectedTag = it }
-            Button(onClick = { model.act { model.repository.start(mode, selectedTag?.takeIf { id -> state.tags.any { it.id == id && !it.archived } }) } },
+            Button(onClick = { model.act {
+                model.repository.start(mode, selectedTag?.takeIf { id -> state.tags.any { it.id == id && !it.archived } }, oneTimeMinutes)
+                oneTimeMinutes = null
+            } },
                 modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Icon(Icons.Outlined.PlayArrow, null)
                 Spacer(Modifier.width(8.dp)); Text("Start")
