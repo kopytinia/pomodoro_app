@@ -86,7 +86,7 @@ class TimerAlerts(private val context: Context) : AlertController {
         setViewVisibility(R.id.notification_countdown, if (timer.paused) View.GONE else View.VISIBLE)
         setTextViewText(R.id.notification_paused_time, "%02d:%02d".format(seconds / 60, seconds % 60))
         setViewVisibility(R.id.notification_paused_time, if (timer.paused) View.VISIBLE else View.GONE)
-        setTextViewText(R.id.notification_pause_resume, if (timer.paused) "▶" else "Ⅱ")
+        setImageViewResource(R.id.notification_pause_resume, if (timer.paused) R.drawable.ic_notification_resume else R.drawable.ic_notification_pause)
         setContentDescription(R.id.notification_pause_resume, if (timer.paused) "Resume" else "Pause")
         setContentDescription(R.id.notification_save, if (timer.mode == TimerMode.FOCUS) "Save and continue to break" else "Finish break")
         setContentDescription(R.id.notification_discard, "Discard session")

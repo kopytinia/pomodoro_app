@@ -325,3 +325,50 @@ The owner had an active focus session during this update: its original deadline
 was recorded before installation and matched after reopening the updated app.
 No timer action was pressed and the running session was preserved. Action
 handling and persistence code are unchanged from the previously tested version.
+
+## Demo history for visual review
+
+`scripts/demo_history.py` creates synthetic history in the existing portable
+backup format. It preserves genuine sessions, tags, and preferences from the
+supplied original backup, and adds four clearly named Demo tags plus sessions
+with the `demo-statistics-v1` source and ID prefix. Daily totals vary by weekday
+and season; some days are empty, and some sessions include excluded pause time.
+It generates only past events, skips conflicts with genuine history, and validates
+IDs, references, timestamps, and non-overlapping intervals before writing a new
+file. Import through Settings → Data → Restore while no timer is active.
+
+```sh
+python3 scripts/demo_history.py --base original-backup.json --output demo-backup.json --timezone Europe/Moscow --through 2026-12-18
+```
+
+To remove samples later, export the current app data and filter that current
+backup, preserving any genuine work recorded since samples were loaded:
+
+```sh
+python3 scripts/demo_history.py --base current-backup.json --output cleaned-backup.json --remove
+```
+
+Import the cleaned file through the same restore flow. The removal also drops
+unused Demo tags but retains them if genuine sessions refer to them. Never use
+an old empty backup to remove samples after recording new genuine history.
+
+The initial visual fixture contains 732 demo sessions and 29,790 focus minutes
+across 2026 through December 18. The phone had no saved events or active timer
+when this fixture was prepared. An original portable backup was saved outside
+the repository; import preserved the original four tags and 60/10-minute
+duration preferences. A generation/removal round trip reproduces the original
+tags, sessions, and preferences exactly.
+
+Notification controls now use matching blue vector outlines rather than font
+glyphs, with consistent 2 dp strokes, rounded ends, 24 dp artwork, and existing
+48 dp touch targets. Pause/Resume, checkmark, and X retain their original actions.
+
+Verified the fixture through the app's validated restore flow and inspected
+Week (670 minutes), Month (2,015 minutes), and Year (29,790 minutes) on the
+phone. All 732 stored events have the demo source. Original tags and preferences
+remain intact. Cleanup also preserves a simulated genuine event added after
+seeding, including a Demo tag that event references. The APK builds and lint
+has no errors. A temporary break confirmed the compact icon buttons are native
+clickable ImageButtons and Discard works without expansion; it added no focus
+record. The app was left on Month with no running timer, and the previous idle
+Break mode was preserved.

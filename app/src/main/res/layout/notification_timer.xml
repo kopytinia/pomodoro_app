@@ -40,15 +40,15 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <TextView
+    <ImageButton
         android:id="@+id/notification_pause_resume"
         style="@style/Widget.Pomodoro.NotificationControl" />
-    <TextView
+    <ImageButton
         android:id="@+id/notification_save"
         style="@style/Widget.Pomodoro.NotificationControl"
-        android:text="✓" />
-    <TextView
+        android:src="@drawable/ic_notification_save" />
+    <ImageButton
         android:id="@+id/notification_discard"
         style="@style/Widget.Pomodoro.NotificationControl"
-        android:text="×" />
+        android:src="@drawable/ic_notification_discard" />
 </LinearLayout>

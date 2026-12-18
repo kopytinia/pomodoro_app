@@ -3,9 +3,8 @@
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
         <item name="android:gravity">center</item>
-        <item name="android:textAppearance">@style/TextAppearance.Compat.Notification.Title</item>
-        <item name="android:textSize">28sp</item>
-        <item name="android:includeFontPadding">false</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:scaleType">fitCenter</item>
         <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
         <item name="android:focusable">true</item>
     </style>
