@@ -36,6 +36,7 @@ val AppBackground = Color.White
 val Ink = Color.Black
 val Panel = Color.White
 val Accent = Color(0xFF3D682D)
+val BreakAccent = Color(0xFFC63D3D)
 val Muted = Color(0xFF555555)
 val Track = Color(0xFFE6E6E6)
 val Palette = listOf(0xFFA9E66FL, 0xFFB6A1FFL, 0xFFFFAB91L, 0xFF7ED7E5L, 0xFFF3CF75L, 0xFFF49FBDL)

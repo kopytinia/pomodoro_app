@@ -3,6 +3,7 @@ package io.github.kopytinia.pomodoro
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +17,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -49,7 +52,7 @@ fun TagPicker(tags: List<FocusTag>, selected: String?, enabled: Boolean = true, 
     Box {
         OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)) {
-            Icon(Icons.AutoMirrored.Outlined.Label, null)
+            Icon(Icons.AutoMirrored.Outlined.Label, null, tint = selectedTag?.let { Color(it.color) } ?: Ink)
             Spacer(Modifier.width(8.dp))
             Text(selectedTag?.name ?: "No tag")
             Spacer(Modifier.weight(1f))
@@ -74,6 +77,10 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
     val context = LocalContext.current
     val notificationsEnabled = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     val mode = timer?.mode ?: state.nextMode
+    val pendingTag = selectedTag?.takeIf { id -> state.tags.any { it.id == id && !it.archived } }
+    val focusTag = state.tags.find { it.id == if (timer == null) pendingTag else timer.tagId }
+    val timerColor = (if (mode == TimerMode.BREAK) BreakAccent else focusTag?.let { Color(it.color) } ?: Accent).compositeOver(AppBackground)
+    val timerTextColor = remember(timerColor) { readableTimerColor(timerColor) }
     val range = DurationDial.range(mode)
     var oneTimeMinutes by rememberSaveable(mode) { mutableStateOf<Int?>(null) }
     val defaultMinutes = if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes
@@ -113,17 +120,18 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
                     interactive = ringInteractive,
                     minutes = selectedMinutes,
                     mode = mode,
+                    color = timerColor,
                     remainingFraction = (remaining.toFloat() / total).coerceIn(0f, 1f),
                     onMinutesChanged = { oneTimeMinutes = it.takeUnless { value -> value == defaultMinutes } },
                     modifier = Modifier.size(ringSize),
                 ) {
                     val clockSize = if (ringSize >= 300.dp) 64.sp else 56.sp
                     Text("%02d:%02d".format(seconds / 60, seconds % 60), Modifier.align(Alignment.Center),
-                        fontSize = clockSize, lineHeight = clockSize, fontWeight = FontWeight.Normal,
+                        fontSize = clockSize, lineHeight = clockSize, fontWeight = FontWeight.Normal, color = timerTextColor,
                         style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
                     Column(Modifier.align(Alignment.Center).offset(y = (-66).dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (mode == TimerMode.FOCUS) "Focus" else "Break", style = MaterialTheme.typography.labelLarge)
+                        Text(if (mode == TimerMode.FOCUS) "Focus" else "Break", style = MaterialTheme.typography.labelLarge, color = timerTextColor)
                         if (timer?.paused == true) Text("Paused", style = MaterialTheme.typography.labelMedium)
                         if (timer == null && oneTimeMinutes != null) Text("Next only", style = MaterialTheme.typography.labelMedium)
                         if (timer == null && oneTimeMinutes == null && !range.contains(defaultMinutes)) {
@@ -140,14 +148,15 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
                         }
                     }
                 }
-                if (timer == null && mode == TimerMode.FOCUS) TagPicker(state.tags, selectedTag) { selectedTag = it }
+                if (timer == null && mode == TimerMode.FOCUS) TagPicker(state.tags, pendingTag) { selectedTag = it }
                 else Spacer(Modifier.height(48.dp))
             }
             TimerActions(
                 timer = timer,
                 mode = mode,
+                color = timerColor,
                 onStart = { model.act {
-                    model.repository.start(mode, selectedTag?.takeIf { id -> state.tags.any { it.id == id && !it.archived } }, oneTimeMinutes)
+                    model.repository.start(mode, pendingTag, oneTimeMinutes)
                     oneTimeMinutes = null
                 } },
                 onSkip = { model.act { model.repository.skip() } },
@@ -164,15 +173,18 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
 
 @Composable
 private fun TimerActions(
-    timer: ActiveTimer?, mode: TimerMode,
+    timer: ActiveTimer?, mode: TimerMode, color: Color,
     onStart: () -> Unit, onSkip: () -> Unit, onPauseResume: () -> Unit,
     onDiscard: () -> Unit, onSaveContinue: () -> Unit,
 ) {
     val modeName = if (mode == TimerMode.FOCUS) "focus" else "break"
     val nextName = if (mode.next() == TimerMode.FOCUS) "focus" else "break"
+    val foreground = if (ColorUtils.calculateContrast(Ink.toArgb(), color.toArgb()) >=
+        ColorUtils.calculateContrast(Color.White.toArgb(), color.toArgb())) Ink else Color.White
+    val primaryColors = IconButtonDefaults.filledIconButtonColors(containerColor = color, contentColor = foreground)
     if (timer == null) {
         Box(Modifier.fillMaxWidth().height(112.dp), contentAlignment = Alignment.Center) {
-            FilledIconButton(onClick = onStart, modifier = Modifier.size(112.dp)) {
+            FilledIconButton(onClick = onStart, modifier = Modifier.size(112.dp), colors = primaryColors) {
                 Icon(Icons.Outlined.PlayArrow, "Start $modeName", Modifier.size(56.dp))
             }
             OutlinedIconButton(onClick = onSkip, modifier = Modifier.align(Alignment.CenterEnd).size(64.dp)) {
@@ -185,7 +197,7 @@ private fun TimerActions(
             OutlinedIconButton(onClick = onDiscard, modifier = Modifier.size(80.dp)) {
                 Icon(Icons.Outlined.Close, "Discard session", Modifier.size(36.dp))
             }
-            FilledIconButton(onClick = onPauseResume, modifier = Modifier.size(88.dp)) {
+            FilledIconButton(onClick = onPauseResume, modifier = Modifier.size(88.dp), colors = primaryColors) {
                 Icon(if (timer.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                     if (timer.paused) "Resume" else "Pause", Modifier.size(40.dp))
             }
@@ -194,4 +206,13 @@ private fun TimerActions(
             }
         }
     }
+}
+
+private fun readableTimerColor(accent: Color): Color {
+    val original = accent.toArgb()
+    for (step in 0..20) {
+        val candidate = ColorUtils.blendARGB(original, Ink.toArgb(), step / 20f)
+        if (ColorUtils.calculateContrast(candidate, AppBackground.toArgb()) >= 4.5) return Color(candidate)
+    }
+    return Ink
 }

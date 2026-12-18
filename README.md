@@ -26,7 +26,7 @@ screen structure, data transfer, and open decisions.
 - Full-screen progress views with navigation controls at the bottom for one-handed use.
 - System sounds and vibration at the end of a timer.
 - Local storage with portable backup and restore.
-- Minimal white interface with black text, green controls, and expandable settings.
+- Minimal white interface, tag-colored focus timers, red breaks, and expandable settings.
 
 The initial test device is a HONOR 600 running Android 16.
 

@@ -399,3 +399,27 @@ with the existing demo data: four-hour days occupy one third of the available
 bar height and all progress rectangles have sharp corners. The full month and
 year still fit without scrolling. Month and year totals remain 2,015 and 29,790
 minutes. Temporary breaks were discarded without adding focus history.
+
+## Tag-colored focus and red breaks
+
+The focus ring, dial handle, and primary Start/Pause/Resume button use the
+selected tag's color. Untagged focus retains the original green. Breaks use
+red for the ring and primary button independently of the pending focus tag.
+During a session the color comes from its persisted tag ID; while idle it comes
+from the valid pending selection. An archived pending tag falls back to No tag,
+matching the tag that Start would assign. The tag picker's leading icon also
+shows the selected tag color.
+
+The clock and mode label use the same hue, darkened only as needed for readable
+contrast on white. Filled-button icons choose the higher-contrast black or
+white foreground. The ring stroke increases from 3 dp to 6 dp, with a slightly
+larger handle; its radius, input band, and duration steps are unchanged.
+There is no timer, history, database, or backup-format change.
+
+Verification: the APK builds and Android lint has no errors. Live HONOR 600
+checks covered untagged green focus, Reading green, Working purple, and red
+breaks. A temporary Working session retained its assigned tag through Start,
+Pause, Resume, and Discard. Dark icons remain clear on the pastel primary
+buttons and white icons remain clear on red. The ring and centered clock were
+visually inspected. The app was left idle in Working focus with saved 60/10-minute
+durations and existing demo history unchanged.

@@ -35,8 +35,9 @@ development build, its temporary test package, and device checks.
 
 - Use a minimal interface, especially on Timer. Remove slogans, motivational
   sentences, decorative headlines, and instructions that repeat visible controls.
-- Use pure white backgrounds and black text and indicators. Neutral gray is for
-  borders and secondary values. Keep primary buttons green.
+- Use pure white backgrounds and black general text. Neutral gray is for borders
+  and secondary values. General primary controls and untagged focus use green;
+  the timer uses its selected tag color for focus and red for breaks.
 - Text must convey a value, a state, an action, a constraint, or a consequence.
   Keep factual errors and data-replacement warnings concise.
 - Settings use compact expandable branches rather than large explanatory cards.
@@ -80,7 +81,13 @@ pages, keeping exactly three top-level pages.
 ### Proposed screen content
 
 - Current mode: Focus or Break.
-- Large remaining-time display and a thin black progress ring.
+- Large remaining-time display and a 6 dp progress ring.
+- Focus uses the selected tag's exact color for the ring, handle, and primary
+  Start/Pause/Resume button. Untagged focus uses the existing green. Breaks use
+  red independently of any selected focus tag.
+- Timer text uses a readable darker shade of the same hue when a tag is pale.
+  Primary button icons use whichever of black or white gives better contrast.
+  Starting, pausing, and resuming retain the active session's assigned color.
 - Center the remaining-time digits themselves in the ring. Position the mode
   and status above them, and the optional tag/reset control below; these labels
   must not shift the clock.
@@ -116,7 +123,7 @@ Pausing an active focus session is a separate control from starting a break.
 **Interaction**
 
 - Use a 270-degree arc with separate minimum/maximum endpoints, short step ticks,
-  and a draggable black handle. The center immediately shows the selected time.
+  and a draggable handle in the timer color. The center immediately shows the selected time.
 - Touching or dragging the ring adjusts time. Swiping through the middle still
   changes pages. Suspend dial input during page transitions, and ignore initial
   touches in the gap between the endpoints.

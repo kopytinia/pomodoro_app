@@ -29,6 +29,7 @@ fun TimerRing(
     interactive: Boolean,
     minutes: Int,
     mode: TimerMode,
+    color: Color,
     remainingFraction: Float,
     onMinutesChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -87,11 +88,11 @@ fun TimerRing(
             val radius = size.minDimension / 2f - 14.dp.toPx()
             val origin = Offset(center.x - radius, center.y - radius)
             val diameter = Size(radius * 2, radius * 2)
-            val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+            val stroke = Stroke(6.dp.toPx(), cap = StrokeCap.Round)
             if (enabled) {
                 drawArc(Track, DurationDial.START_ANGLE, DurationDial.SWEEP_ANGLE, false, origin, diameter, style = stroke)
                 val sweep = if (represented) DurationDial.fraction(minutes, mode) * DurationDial.SWEEP_ANGLE else 0f
-                if (sweep > 0) drawArc(Ink, DurationDial.START_ANGLE, sweep, false, origin, diameter, style = stroke)
+                if (sweep > 0) drawArc(color, DurationDial.START_ANGLE, sweep, false, origin, diameter, style = stroke)
                 for (tick in 0..range.intervals) {
                     val angle = (DurationDial.START_ANGLE + DurationDial.SWEEP_ANGLE * tick / range.intervals) * PI.toFloat() / 180
                     val direction = Offset(cos(angle), sin(angle))
@@ -101,12 +102,12 @@ fun TimerRing(
                 if (represented) {
                     val angle = (DurationDial.START_ANGLE + sweep) * PI.toFloat() / 180
                     val handle = center + Offset(cos(angle), sin(angle)) * radius
-                    drawCircle(Color.White, 10.dp.toPx(), handle)
-                    drawCircle(Ink, 7.dp.toPx(), handle)
+                    drawCircle(Color.White, 11.dp.toPx(), handle)
+                    drawCircle(color, 8.dp.toPx(), handle)
                 }
             } else {
                 drawArc(Track, -90f, 360f, false, origin, diameter, style = stroke)
-                drawArc(Ink, -90f, 360f * remainingFraction, false, origin, diameter, style = stroke)
+                drawArc(color, -90f, 360f * remainingFraction, false, origin, diameter, style = stroke)
             }
         }
         if (enabled) {
