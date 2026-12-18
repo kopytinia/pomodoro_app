@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
@@ -86,7 +88,11 @@ class TimerAlerts(private val context: Context) : AlertController {
         setViewVisibility(R.id.notification_countdown, if (timer.paused) View.GONE else View.VISIBLE)
         setTextViewText(R.id.notification_paused_time, "%02d:%02d".format(seconds / 60, seconds % 60))
         setViewVisibility(R.id.notification_paused_time, if (timer.paused) View.VISIBLE else View.GONE)
-        setImageViewResource(R.id.notification_pause_resume, if (timer.paused) R.drawable.ic_notification_resume else R.drawable.ic_notification_pause)
+        // Send the current vector artwork explicitly at one size and density,
+        // rather than relying on images from the host's inflated XML layout.
+        setImageViewBitmap(R.id.notification_pause_resume, controlIcon(if (timer.paused) R.drawable.ic_notification_resume else R.drawable.ic_notification_pause))
+        setImageViewBitmap(R.id.notification_save, controlIcon(R.drawable.ic_notification_save))
+        setImageViewBitmap(R.id.notification_discard, controlIcon(R.drawable.ic_notification_discard))
         setContentDescription(R.id.notification_pause_resume, if (timer.paused) "Resume" else "Pause")
         setContentDescription(R.id.notification_save, if (timer.mode == TimerMode.FOCUS) "Save and continue to break" else "Finish break")
         setContentDescription(R.id.notification_discard, "Discard session")
@@ -94,6 +100,17 @@ class TimerAlerts(private val context: Context) : AlertController {
             actionIntent(timer, if (timer.paused) TimerNotificationAction.RESUME else TimerNotificationAction.PAUSE))
         setOnClickPendingIntent(R.id.notification_save, actionIntent(timer, TimerNotificationAction.SAVE))
         setOnClickPendingIntent(R.id.notification_discard, actionIntent(timer, TimerNotificationAction.DISCARD))
+    }
+
+    private fun controlIcon(resourceId: Int): Bitmap {
+        val metrics = context.resources.displayMetrics
+        val size = (24 * metrics.density + 0.5f).toInt()
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
+            density = metrics.densityDpi
+            val drawable = checkNotNull(ContextCompat.getDrawable(context, resourceId)).mutate()
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(Canvas(this))
+        }
     }
 
     private fun actionIntent(timer: ActiveTimer, action: TimerNotificationAction): PendingIntent {

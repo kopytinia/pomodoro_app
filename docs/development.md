@@ -372,3 +372,30 @@ has no errors. A temporary break confirmed the compact icon buttons are native
 clickable ImageButtons and Discard works without expansion; it added no focus
 record. The app was left on Month with no running timer, and the previous idle
 Break mode was preserved.
+
+## Fixed daily scale and circular notification buttons
+
+Every progress bar now uses a fixed 12-hour daily scale in Week, Month, and
+Year. A 3-hour day fills one quarter of its available bar height, 6 hours half,
+and 12 hours the full height. Changing the selected period or its busiest day
+does not change that scale. Heights cap at the chart limit while recorded time
+and totals retain their original precision. Bar segments, empty-day markers,
+and tag-color marks use sharp rectangular edges.
+
+Notification controls have blue circular outlines inside their existing 48 dp
+touch targets. Their order is Discard on the left, Pause/Resume in the center,
+and Save/Finish on the right. The X artwork is reduced from a 12-unit to an
+8-unit diagonal span with the same stroke width as the other icons, balancing
+its visual weight. Circle borders include a bounded touch ripple.
+
+Each vector icon is rendered explicitly at the same 24 dp size and device
+density before being supplied to RemoteViews, so updates carry the current
+artwork rather than depending on the notification host's inflated XML images.
+
+The APK builds and Android lint has no errors. Live checks verified circular
+outlines, the smaller X, left-to-right Discard/Resume/Finish order, and direct
+Discard from the compact notification. Week, Month, and Year were inspected
+with the existing demo data: four-hour days occupy one third of the available
+bar height and all progress rectangles have sharp corners. The full month and
+year still fit without scrolling. Month and year totals remain 2,015 and 29,790
+minutes. Temporary breaks were discarded without adding focus history.

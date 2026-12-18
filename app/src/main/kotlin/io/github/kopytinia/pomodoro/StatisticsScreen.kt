@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -25,6 +24,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+
+private const val DAILY_SCALE_MS = 12L * 60 * 60 * 1000
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,7 +48,7 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
     val end = when (period) { 0 -> first.plusWeeks(1); 1 -> first.plusMonths(1); else -> first.plusYears(1) }
     val selected = LocalDate.ofEpochDay(selectedEpoch)
     val totals = remember(state.events, first, end, zone) { History.dailyTotals(state.events, first, end, zone) }
-    val scale = totals.values.maxOfOrNull { it.values.sum() }?.coerceAtLeast(60_000L) ?: 60_000L
+    val scale = DAILY_SCALE_MS
     val periodMinutes = totals.values.sumOf { it.values.sum() } / 60_000L
     val periodTitle = when (period) {
         0 -> "${first.format(DateTimeFormatter.ofPattern("d MMM"))} – ${end.minusDays(1).format(DateTimeFormatter.ofPattern("d MMM yyyy"))}"
@@ -168,11 +169,11 @@ private fun DayBar(
 private fun FocusBar(parts: Map<String?, Long>, tags: List<FocusTag>, scale: Long, modifier: Modifier) {
     val sum = parts.values.sum()
     Box(modifier, contentAlignment = Alignment.BottomCenter) {
-        if (sum == 0L) Box(Modifier.fillMaxWidth().height(3.dp).background(Track, RoundedCornerShape(3.dp)))
+        if (sum == 0L) Box(Modifier.fillMaxWidth().height(3.dp).background(Track))
         else Column(Modifier.fillMaxWidth().fillMaxHeight((sum.toFloat() / scale).coerceIn(0f, 1f))) {
             parts.entries.filter { it.value > 0 }.sortedBy { it.key.orEmpty() }.forEach { (tagId, duration) ->
                 Box(Modifier.fillMaxWidth().weight(duration.toFloat())
-                    .background(tags.find { it.id == tagId }?.let { Color(it.color) } ?: Color(0xFF8992A6), RoundedCornerShape(3.dp)))
+                    .background(tags.find { it.id == tagId }?.let { Color(it.color) } ?: Color(0xFF8992A6)))
             }
         }
     }
@@ -202,7 +203,7 @@ private fun DayDetails(state: AppSnapshot, day: LocalDate, zone: ZoneId, onAdd: 
                     parts.entries.filter { it.value > 0 }.sortedBy { it.key.orEmpty() }.forEach { (tagId, duration) ->
                         val tag = state.tags.find { it.id == tagId }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Box(Modifier.size(8.dp).background(tag?.let { Color(it.color) } ?: Color(0xFF8992A6), RoundedCornerShape(3.dp)))
+                            Box(Modifier.size(8.dp).background(tag?.let { Color(it.color) } ?: Color(0xFF8992A6)))
                             Text("${tag?.name ?: "Untagged"} · ${formatDuration(duration)}", style = MaterialTheme.typography.labelSmall, color = Muted)
                         }
                     }
@@ -215,7 +216,7 @@ private fun DayDetails(state: AppSnapshot, day: LocalDate, zone: ZoneId, onAdd: 
                 val from = Instant.ofEpochMilli(event.startMs).atZone(zone).format(timeFormat)
                 val to = Instant.ofEpochMilli(event.endMs).atZone(zone).format(timeFormat)
                 Row(Modifier.fillMaxWidth().clickable { onEdit(event) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(4.dp).height(36.dp).background(tag?.let { Color(it.color) } ?: Muted, RoundedCornerShape(4.dp)))
+                    Box(Modifier.width(4.dp).height(36.dp).background(tag?.let { Color(it.color) } ?: Muted))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(tag?.name ?: "Untagged", fontWeight = FontWeight.Medium)

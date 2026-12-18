@@ -41,14 +41,14 @@
     </LinearLayout>
 
     <ImageButton
+        android:id="@+id/notification_discard"
+        style="@style/Widget.Pomodoro.NotificationControl"
+        android:src="@drawable/ic_notification_discard" />
+    <ImageButton
         android:id="@+id/notification_pause_resume"
         style="@style/Widget.Pomodoro.NotificationControl" />
     <ImageButton
         android:id="@+id/notification_save"
         style="@style/Widget.Pomodoro.NotificationControl"
         android:src="@drawable/ic_notification_save" />
-    <ImageButton
-        android:id="@+id/notification_discard"
-        style="@style/Widget.Pomodoro.NotificationControl"
-        android:src="@drawable/ic_notification_discard" />
 </LinearLayout>

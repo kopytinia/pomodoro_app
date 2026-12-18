@@ -165,6 +165,8 @@ A session with no active elapsed time adds no focus event.
   must be visible and clickable in the compact notification without expansion.
 - Give each icon a 48 dp touch target and an accessible action description.
   Keep the same compact controls when expanded, without a second action row.
+- Use circular blue outlines, with a smaller X on the left, Pause/Resume in
+  the center, and Save/Finish on the right, matching the in-app control order.
 - Actions operate without opening the app. Saving selects the next mode but
   does not start it. Discard keeps the same mode and records nothing.
 - Bind each action to its session ID. Ignore actions from earlier sessions,
@@ -210,9 +212,13 @@ A session with no active elapsed time adds no focus event.
 - One upright bar per day; total height represents recorded focus duration.
 - Colored segments show the contribution of each tag. Untagged time has its own
   neutral color. Color is supplemented with text labels and exact durations.
-- All bars in the selected period share a linear scale, normalized to that
-  period's busiest day. Heights in independently scaled periods are not directly
-  comparable. Keep exact values and tag breakdowns in the day details sheet.
+- All daily bars use the same fixed linear scale: 12 hours fills the available
+  bar height, 6 hours fills half, and 3 hours fills one quarter. This applies to
+  Week, Month, and Year, regardless of the period's busiest day. Displayed height
+  is capped at 12 hours; exact recorded durations and period totals remain intact.
+  Keep exact values and tag breakdowns in the day details sheet.
+- Use sharp rectangular corners on bars and tag segments, including empty-day
+  markers; do not round the progress rectangles.
 - Days with no focus remain visible as an empty baseline marker.
 - Week view contains seven daily bars. Month view is a Monday-first calendar
   grid with four to six rows that fits entirely above bottom navigation. Year
