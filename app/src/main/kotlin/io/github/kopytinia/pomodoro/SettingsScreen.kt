@@ -170,13 +170,15 @@ private fun SwitchRow(title: String, value: Boolean, onChange: (Boolean) -> Unit
 @Composable
 private fun DurationDialog(preferences: Preferences, mode: TimerMode, onClose: () -> Unit, onSave: (Preferences) -> Unit) {
     var minutes by remember { mutableStateOf((if (mode == TimerMode.FOCUS) preferences.focusMinutes else preferences.breakMinutes).toString()) }
-    val valid = (minutes.toIntOrNull() ?: 0) in 1..1440
+    val minimum = if (mode == TimerMode.BREAK) 5 else 1
+    val maximum = if (mode == TimerMode.BREAK) 30 else 1440
+    val valid = (minutes.toIntOrNull() ?: 0) in minimum..maximum
     AlertDialog(onDismissRequest = onClose,
         title = { Text(if (mode == TimerMode.FOCUS) "Focus duration" else "Break duration") },
         text = {
             OutlinedTextField(minutes, { minutes = it }, label = { Text("Minutes") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                isError = !valid, supportingText = if (!valid) ({ Text("1–1,440 minutes") }) else null)
+                isError = !valid, supportingText = if (!valid) ({ Text("$minimum–$maximum minutes") }) else null)
         },
         confirmButton = { TextButton(enabled = valid, onClick = {
             onSave(if (mode == TimerMode.FOCUS) preferences.copy(focusMinutes = minutes.toInt()) else preferences.copy(breakMinutes = minutes.toInt()))

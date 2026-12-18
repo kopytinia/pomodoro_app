@@ -36,25 +36,26 @@ fun TimerRing(
 ) {
     val update by rememberUpdatedState(onMinutesChanged)
     val currentMinutes by rememberUpdatedState(minutes)
-    val represented = minutes in DurationDial.MIN_MINUTES..DurationDial.MAX_MINUTES && minutes % DurationDial.STEP_MINUTES == 0
+    val range = DurationDial.range(mode)
+    val represented = range.contains(minutes)
     val input = if (!enabled || !interactive) Modifier else Modifier
         .semantics {
             contentDescription = if (mode == TimerMode.FOCUS) "Next focus duration" else "Next break duration"
             stateDescription = if (represented) "$minutes minutes" else "Saved default: $minutes minutes"
-            progressBarRangeInfo = ProgressBarRangeInfo(DurationDial.snap(minutes.toFloat()).toFloat(), 5f..120f, DurationDial.INTERVALS - 1)
+            progressBarRangeInfo = ProgressBarRangeInfo(DurationDial.snap(minutes.toFloat(), mode).toFloat(), range.minMinutes.toFloat()..range.maxMinutes.toFloat(), range.intervals - 1)
             setProgress { value ->
-                if (value.isFinite()) { update(DurationDial.snap(value)); true } else false
+                if (value.isFinite()) { update(DurationDial.snap(value, mode)); true } else false
             }
         }
         .onKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-                Key.DirectionRight, Key.DirectionUp -> { update(DurationDial.snap(currentMinutes + 5f)); true }
-                Key.DirectionLeft, Key.DirectionDown -> { update(DurationDial.snap(currentMinutes - 5f)); true }
+                Key.DirectionRight, Key.DirectionUp -> { update(DurationDial.snap(currentMinutes + range.stepMinutes.toFloat(), mode)); true }
+                Key.DirectionLeft, Key.DirectionDown -> { update(DurationDial.snap(currentMinutes - range.stepMinutes.toFloat(), mode)); true }
                 else -> false
             }
         }
         .focusable()
-        .pointerInput(Unit) {
+        .pointerInput(mode) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = true)
                 val center = Offset(size.width / 2f, size.height / 2f)
@@ -66,7 +67,7 @@ fun TimerRing(
                 var previousAngle = angle(down.position)
                 var sweep = DurationDial.initialSweep(previousAngle) ?: return@awaitEachGesture
                 down.consume()
-                update(DurationDial.minutesAtSweep(sweep))
+                update(DurationDial.minutesAtSweep(sweep, mode))
                 do {
                     val event = awaitPointerEvent()
                     val change = event.changes.find { it.id == down.id } ?: break
@@ -74,7 +75,7 @@ fun TimerRing(
                         val nextAngle = angle(change.position)
                         sweep += DurationDial.angleDelta(previousAngle, nextAngle)
                         previousAngle = nextAngle
-                        update(DurationDial.minutesAtSweep(sweep))
+                        update(DurationDial.minutesAtSweep(sweep, mode))
                     }
                     change.consume()
                 } while (event.changes.any { it.id == down.id && it.pressed })
@@ -89,10 +90,10 @@ fun TimerRing(
             val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
             if (enabled) {
                 drawArc(Track, DurationDial.START_ANGLE, DurationDial.SWEEP_ANGLE, false, origin, diameter, style = stroke)
-                val sweep = if (represented) DurationDial.fraction(minutes) * DurationDial.SWEEP_ANGLE else 0f
+                val sweep = if (represented) DurationDial.fraction(minutes, mode) * DurationDial.SWEEP_ANGLE else 0f
                 if (sweep > 0) drawArc(Ink, DurationDial.START_ANGLE, sweep, false, origin, diameter, style = stroke)
-                for (tick in 0..DurationDial.INTERVALS) {
-                    val angle = (DurationDial.START_ANGLE + DurationDial.SWEEP_ANGLE * tick / DurationDial.INTERVALS) * PI.toFloat() / 180
+                for (tick in 0..range.intervals) {
+                    val angle = (DurationDial.START_ANGLE + DurationDial.SWEEP_ANGLE * tick / range.intervals) * PI.toFloat() / 180
                     val direction = Offset(cos(angle), sin(angle))
                     drawLine(Track, center + direction * (radius - 9.dp.toPx()),
                         center + direction * (radius - 13.dp.toPx()), strokeWidth = 1.dp.toPx())
@@ -109,9 +110,9 @@ fun TimerRing(
             }
         }
         if (enabled) {
-            Text("5m", Modifier.align(Alignment.BottomStart).padding(start = 30.dp, bottom = 8.dp),
+            Text("${range.minMinutes}m", Modifier.align(Alignment.BottomStart).padding(start = 30.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.labelSmall, color = Muted)
-            Text("2h", Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 8.dp),
+            Text(if (range.maxMinutes >= 60) "${range.maxMinutes / 60}h" else "${range.maxMinutes}m", Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.labelSmall, color = Muted)
         }
         content()

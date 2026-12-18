@@ -40,7 +40,10 @@ data class Preferences(
 )
 
 @Serializable
-enum class TimerMode { FOCUS, BREAK }
+enum class TimerMode {
+    FOCUS, BREAK;
+    fun next(): TimerMode = if (this == FOCUS) BREAK else FOCUS
+}
 
 data class ClockReading(val wallMs: Long, val elapsedMs: Long, val bootCount: Int)
 
@@ -70,6 +73,7 @@ data class AppSnapshot(
     val events: List<FocusEvent> = emptyList(),
     val preferences: Preferences = Preferences(),
     val timer: ActiveTimer? = null,
+    val nextMode: TimerMode = TimerMode.FOCUS,
 )
 
 @Serializable

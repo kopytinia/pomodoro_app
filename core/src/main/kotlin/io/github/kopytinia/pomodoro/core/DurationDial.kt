@@ -11,23 +11,37 @@ object DurationDial {
     const val SWEEP_ANGLE = 270f
     const val INTERVALS = (MAX_MINUTES - MIN_MINUTES) / STEP_MINUTES
 
-    fun requireValid(minutes: Int) {
-        require(minutes in MIN_MINUTES..MAX_MINUTES && minutes % STEP_MINUTES == 0) {
-            "One-time durations must be 5–120 minutes in 5-minute steps."
+    data class Range(val minMinutes: Int, val maxMinutes: Int, val stepMinutes: Int) {
+        val intervals: Int get() = (maxMinutes - minMinutes) / stepMinutes
+        fun contains(minutes: Int) = minutes in minMinutes..maxMinutes && (minutes - minMinutes) % stepMinutes == 0
+    }
+    private val focusRange = Range(MIN_MINUTES, MAX_MINUTES, STEP_MINUTES)
+    private val breakRange = Range(5, 30, 1)
+    fun range(mode: TimerMode) = if (mode == TimerMode.FOCUS) focusRange else breakRange
+
+    fun requireValid(minutes: Int, mode: TimerMode = TimerMode.FOCUS) {
+        val range = range(mode)
+        require(range.contains(minutes)) {
+            "One-time durations must be ${range.minMinutes}–${range.maxMinutes} minutes in ${range.stepMinutes}-minute steps."
         }
     }
 
-    fun snap(minutes: Float): Int {
+    fun snap(minutes: Float, mode: TimerMode = TimerMode.FOCUS): Int {
         require(minutes.isFinite())
-        return (minutes.coerceIn(MIN_MINUTES.toFloat(), MAX_MINUTES.toFloat()) / STEP_MINUTES)
-            .roundToInt() * STEP_MINUTES
+        val range = range(mode)
+        return range.minMinutes + ((minutes.coerceIn(range.minMinutes.toFloat(), range.maxMinutes.toFloat()) - range.minMinutes) / range.stepMinutes)
+            .roundToInt() * range.stepMinutes
     }
 
-    fun fraction(minutes: Int): Float =
-        ((minutes - MIN_MINUTES).toFloat() / (MAX_MINUTES - MIN_MINUTES)).coerceIn(0f, 1f)
+    fun fraction(minutes: Int, mode: TimerMode = TimerMode.FOCUS): Float {
+        val range = range(mode)
+        return ((minutes - range.minMinutes).toFloat() / (range.maxMinutes - range.minMinutes)).coerceIn(0f, 1f)
+    }
 
-    fun minutesAtSweep(sweep: Float): Int = MIN_MINUTES +
-        (sweep.coerceIn(0f, SWEEP_ANGLE) / SWEEP_ANGLE * INTERVALS).roundToInt() * STEP_MINUTES
+    fun minutesAtSweep(sweep: Float, mode: TimerMode = TimerMode.FOCUS): Int {
+        val range = range(mode)
+        return range.minMinutes + (sweep.coerceIn(0f, SWEEP_ANGLE) / SWEEP_ANGLE * range.intervals).roundToInt() * range.stepMinutes
+    }
 
     /** Null denotes the gap between the endpoints, where a swipe can pass through. */
     fun initialSweep(angle: Float): Float? {

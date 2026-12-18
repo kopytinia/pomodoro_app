@@ -73,6 +73,7 @@ class PomodoroRepository(
                 events = dao.events().map { it.toEvent() },
                 preferences = BackupJson.decodeFromString(prefsRow.payload),
                 timer = dao.state("timer")?.let { BackupJson.decodeFromString<ActiveTimer>(it.payload) },
+                nextMode = dao.state("next_mode")?.let { BackupJson.decodeFromString<TimerMode>(it.payload) } ?: TimerMode.FOCUS,
             )
         }
         val now = clock()
@@ -100,6 +101,7 @@ class PomodoroRepository(
                 .map { EventRow(it.id, it.startMs, it.endMs, it.tagId, BackupJson.encodeToString(it.intervals), it.source) })
         }
         if (old?.preferences != next.preferences) dao.upsertState(StateRow("preferences", BackupJson.encodeToString(next.preferences)))
+        if (old?.nextMode != next.nextMode) dao.upsertState(StateRow("next_mode", BackupJson.encodeToString(next.nextMode)))
         if (old == null || old.timer != next.timer) {
             if (next.timer == null) dao.deleteState("timer")
             else dao.upsertState(StateRow("timer", BackupJson.encodeToString(next.timer)))
@@ -119,9 +121,14 @@ class PomodoroRepository(
 
     suspend fun start(mode: TimerMode, tagId: String?, oneTimeMinutes: Int? = null) = change { state, now ->
         require(state.timer == null) { "End the current session first." }
-        oneTimeMinutes?.let(DurationDial::requireValid)
+        oneTimeMinutes?.let { DurationDial.requireValid(it, mode) }
         val minutes = oneTimeMinutes ?: if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes
-        state.copy(timer = TimerEngine.start(mode, minutes, tagId, now))
+        state.copy(timer = TimerEngine.start(mode, minutes, tagId, now), nextMode = mode)
+    }
+
+    suspend fun skip() = change { state, _ ->
+        require(state.timer == null) { "End the current session first." }
+        state.copy(nextMode = state.nextMode.next())
     }
 
     suspend fun pause() {
@@ -129,11 +136,11 @@ class PomodoroRepository(
         change { state, now -> state.copy(timer = state.timer?.let { TimerEngine.pause(it, now) }) }
     }
     suspend fun resume() = change { state, now -> state.copy(timer = state.timer?.let { TimerEngine.resume(it, now) }) }
-    suspend fun discard() = change { state, _ -> state.copy(timer = null) }
+    suspend fun discard() = change { state, _ -> state.copy(timer = null, nextMode = state.timer?.mode ?: state.nextMode) }
     suspend fun endAndSave() = change { state, now ->
         val timer = state.timer ?: return@change state
         val event = TimerEngine.savedEvent(timer, now, completed = timer.remaining(now) == 0L)
-        state.copy(timer = null, events = if (event == null) state.events else state.events + event)
+        state.copy(timer = null, events = if (event == null) state.events else state.events + event, nextMode = timer.mode.next())
     }
 
     suspend fun completeIfDue(expectedId: String? = null) {
@@ -144,7 +151,7 @@ class PomodoroRepository(
             if (timer.paused || timer.remaining(now) > 0) return@change state
             val event = TimerEngine.savedEvent(timer, now, completed = true)
             finished = timer.mode
-            state.copy(timer = null, events = if (event == null) state.events else state.events + event)
+            state.copy(timer = null, events = if (event == null) state.events else state.events + event, nextMode = timer.mode.next())
         }
         finished?.let { mode -> snapshot.value?.preferences?.let { alerts.finished(mode, it) } }
     }

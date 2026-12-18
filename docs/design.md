@@ -1,6 +1,6 @@
 # Pomodoro app: product and design document
 
-Version: 0.6 · 2026-12-18 · Status: first implementation in development
+Version: 0.7 · 2026-12-18 · Status: first implementation in development
 
 This document records the owner's requirements and a proposed first version.
 Sections marked **Confirmed** capture explicit requests. Sections marked
@@ -68,9 +68,10 @@ pages, keeping exactly three top-level pages.
 - A focus session can have **one optional tag**, such as Reading, Working,
   Pet-projecting, or Studying.
 - The user can define their own tags.
-- A focus session supports **Pause** and **Resume**.
-- During focus, provide two distinct actions: **End & save** and **Discard**.
-- End & save records the actual focus time already spent, even if the planned
+- Both focus sessions and breaks support **Pause** and **Resume**.
+- During a running or paused period, show three icon controls: Pause/Resume,
+  Discard (X), and Save & continue (checkmark).
+- Save & continue records the actual focus time already spent, even if the planned
   duration has not elapsed. Discard excludes that session from saved history
   and progress statistics.
 - Finished events can be edited: modify start/end times, delete an event, or
@@ -82,9 +83,11 @@ pages, keeping exactly three top-level pages.
 - Large remaining-time display and a thin black progress ring.
 - Duration controls while idle.
 - Optional tag selector for focus.
-- One primary Start focus / Start break button while idle.
-- Pause while focus is running; Resume while it is paused.
-- Separate End & save and Discard controls while focus is running or paused.
+- Idle: two bottom icon controls, Start (play) and Skip (next).
+- Running or paused: X (discard), Pause/Resume, and a checkmark (save/finish and
+  continue). Keep accessible action labels without visible button text.
+- Remove the top Focus/Break selector. Show the current mode as a small label
+  inside the ring; use Skip to change modes while idle.
 - One compact Today row with recorded focus time. No greeting or page slogan.
 
 “Break duration” is the interpretation of the original request's “pause length.”
@@ -95,8 +98,8 @@ Pausing an active focus session is a separate control from starting a break.
 **Confirmed**
 
 - Before starting a period, use a circular slider around the countdown to change
-  the next period's duration once. Its range is **5 minutes to 2 hours**, in
-  **5-minute steps**.
+  the next period's duration once. Focus uses **5 minutes to 2 hours** in
+  **5-minute steps**. Breaks use **5–30 minutes** in **one-minute steps**.
 - The override applies to the selected focus session or break without changing
   saved duration preferences. A running or paused session cannot be resized.
 
@@ -108,13 +111,13 @@ Pausing an active focus session is a separate control from starting a break.
   changes pages. Suspend dial input during page transitions, and ignore initial
   touches in the gap between the endpoints.
 - Show a small “Next only” state and reset control when a one-time value is set.
-  Reset returns to the saved value. Changing Focus/Break clears an unused override.
+  Reset returns to the saved value. Skip changes Focus/Break and clears an unused override.
 - Starting successfully consumes the override. Later periods use their saved
   defaults; manual starts remain required.
 - Saved defaults outside the dial's range/grid remain valid. Show “Saved default”
   without a misleading handle position until the user chooses a dial value.
 - After starting, the ring becomes the existing progress indicator. Screen-reader
-  adjustment and arrow keys use the same five-minute increments as touch.
+  adjustment and arrow keys use the same mode-specific increments as touch.
 
 ### Proposed session lifecycle
 
@@ -123,17 +126,20 @@ Pausing an active focus session is a separate control from starting a break.
 | Idle → Start focus | Create one active session and begin the selected duration. |
 | Pause focus | Freeze remaining time, close the current active interval, and cancel the pending completion alert. |
 | Resume focus | Continue the same session and tag with the saved remaining duration; open a new active interval and schedule its completion alert. |
-| Focus reaches zero | Save the session once, issue the configured alert, and wait. |
-| End & save, running or paused | End now, save the sum of active focus intervals, cancel the pending alert, and wait. |
-| Discard | Cancel this session and its pending alert; save no focus event. |
-| Waiting after focus | Offer Start break; also allow choosing focus again. |
-| Break reaches zero | Issue the configured alert and wait for a manual action. |
-| End break early | Stop the break without adding focus time. |
+| Focus reaches zero | Save once, issue the alert, and select Break without starting it. |
+| Save & continue, running or paused | Save active focus intervals, cancel the alert, and select Break; finishing a break selects Focus without adding focus history. |
+| Discard (X) | Cancel the session and alert; record nothing and keep the same mode. |
+| Skip while idle | Select the other mode, clear the unused duration override, and wait for Start. |
+| Waiting after focus | Show Start for Break; Skip returns to Focus. |
+| Break reaches zero | Issue the alert and select Focus without starting it. |
+| Finish break early (checkmark) | Stop the break, add no focus time, and select Focus. |
 
 No transition starts another countdown automatically. Proposed initial durations
 are 25 minutes for focus and 5 minutes for a break. Both are editable and
 remembered; a future preference change affects the next session, not an already
-running session. Only one timer can be active at a time.
+running session. Only one timer can be active at a time. The selected mode is persisted separately
+from preferences and survives reopening the app. New break-duration settings use
+a 5–30 minute range; existing imported legacy defaults are not silently rewritten.
 
 Pausing never starts a break or another session. Resuming always requires a user
 action. Proposed counting rule: paused time is excluded from all focus totals.
@@ -198,7 +204,7 @@ the only theme required for version one.
 ### Proposed counting rules
 
 - Count recorded focus time, including manually added events and sessions ended
-  using End & save. Breaks, paused time, and discarded sessions do not contribute.
+  using Save & continue. Breaks, paused time, and discarded sessions do not contribute.
 - Edits immediately update all relevant daily totals and period views.
 - A session crossing midnight contributes each active interval's relevant portion
   to each day. Paused intervals contribute nothing on either day.
@@ -316,7 +322,7 @@ Technical references:
 2. Create a tag, start focus with it, lock the phone, and receive the configured
    alert when the timer ends. Return to exactly one saved focus event.
 3. Finish a focus session or break and verify that no next timer starts by itself.
-4. End focus early with End & save and see its actual duration in statistics.
+4. End focus early with Save & continue and see its actual duration in statistics.
 5. Discard a focus session and verify no focus time is added and no stale alarm fires.
 6. Add, edit, and delete history, including a session crossing midnight; verify
    that affected day bars and period totals update correctly.
@@ -328,7 +334,7 @@ Technical references:
     system sound/vibration disabled, without crashes or misleading status.
 11. Pause focus, wait, lock and reopen the phone, then resume. Verify that the
     countdown stayed frozen, no completion alert fired while paused, and only
-    active time is counted. Repeat End & save and Discard while paused; verify
+    active time is counted. Repeat Save & continue and Discard while paused; verify
     correct totals and no stale alerts. Check a pause that spans midnight and
     confirm the same totals after editing and backup/restore.
 

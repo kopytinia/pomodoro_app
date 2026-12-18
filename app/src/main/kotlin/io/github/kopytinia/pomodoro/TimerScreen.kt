@@ -66,19 +66,15 @@ fun TagPicker(tags: List<FocusTag>, selected: String?, enabled: Boolean = true, 
 
 @Composable
 fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, openSettings: () -> Unit, ringInteractive: Boolean) {
-    var nextModeName by rememberSaveable { mutableStateOf(TimerMode.FOCUS.name) }
     var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     val timer = state.timer
     val context = LocalContext.current
     val notificationsEnabled = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    val nextMode = TimerMode.valueOf(nextModeName)
-    val mode = timer?.mode ?: nextMode
+    val mode = timer?.mode ?: state.nextMode
+    val range = DurationDial.range(mode)
     var oneTimeMinutes by rememberSaveable(mode) { mutableStateOf<Int?>(null) }
     val defaultMinutes = if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes
-    LaunchedEffect(timer?.id) {
-        timer?.let { nextModeName = if (it.mode == TimerMode.FOCUS) TimerMode.BREAK.name else TimerMode.FOCUS.name }
-    }
     val selectedMinutes = oneTimeMinutes ?: defaultMinutes
     val total = timer?.plannedMs ?: selectedMinutes * 60_000L
     val remaining = timer?.remaining(clock) ?: total
@@ -88,79 +84,101 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel, o
     val todayTotal = remember(state.events, today) {
         History.dailyTotals(state.events, today, today.plusDays(1), zone).getValue(today).values.sum()
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TimerMode.entries.forEach { option ->
-                FilterChip(selected = mode == option, enabled = timer == null,
-                    onClick = { nextModeName = option.name }, label = { Text(if (option == TimerMode.FOCUS) "Focus" else "Break") })
-            }
-        }
-        if (!notificationsEnabled || !model.repository.alerts.preciseAllowed()) {
-            TextButton(onClick = openSettings, colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
-                Icon(Icons.Outlined.NotificationsOff, null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (!notificationsEnabled) "Notifications off" else "Precise alarms off")
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        TimerRing(
-            enabled = timer == null,
-            interactive = ringInteractive,
-            minutes = selectedMinutes,
-            mode = mode,
-            remainingFraction = (remaining.toFloat() / total).coerceIn(0f, 1f),
-            onMinutesChanged = { oneTimeMinutes = it.takeUnless { value -> value == defaultMinutes } },
-            modifier = Modifier.size(266.dp),
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (timer?.paused == true) Text("Paused", style = MaterialTheme.typography.labelLarge)
-                if (timer == null && oneTimeMinutes != null) Text("Next only", style = MaterialTheme.typography.labelMedium)
-                if (timer == null && oneTimeMinutes == null &&
-                    (defaultMinutes !in DurationDial.MIN_MINUTES..DurationDial.MAX_MINUTES || defaultMinutes % DurationDial.STEP_MINUTES != 0)) {
-                    Text("Saved default", style = MaterialTheme.typography.labelMedium)
-                }
-                Text("%02d:%02d".format(seconds / 60, seconds % 60), fontSize = 56.sp, fontWeight = FontWeight.Normal)
-                timer?.tagId?.let { id -> state.tags.find { it.id == id }?.let { Text(it.name) } }
-                if (timer == null && oneTimeMinutes != null) {
-                    IconButton(onClick = { oneTimeMinutes = null }) {
-                        Icon(Icons.Outlined.Restore, "Use saved duration: $defaultMinutes minutes", Modifier.size(20.dp))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val viewportHeight = maxHeight
+        val contentHeight = (viewportHeight - 128.dp).coerceAtLeast(0.dp)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = viewportHeight)
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = contentHeight),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically)) {
+                if (!notificationsEnabled || !model.repository.alerts.preciseAllowed()) {
+                    TextButton(onClick = openSettings, colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
+                        Icon(Icons.Outlined.NotificationsOff, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (!notificationsEnabled) "Notifications off" else "Precise alarms off")
                     }
                 }
+                TimerRing(
+                    enabled = timer == null,
+                    interactive = ringInteractive,
+                    minutes = selectedMinutes,
+                    mode = mode,
+                    remainingFraction = (remaining.toFloat() / total).coerceIn(0f, 1f),
+                    onMinutesChanged = { oneTimeMinutes = it.takeUnless { value -> value == defaultMinutes } },
+                    modifier = Modifier.size(266.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (mode == TimerMode.FOCUS) "Focus" else "Break", style = MaterialTheme.typography.labelLarge)
+                        if (timer?.paused == true) Text("Paused", style = MaterialTheme.typography.labelMedium)
+                        if (timer == null && oneTimeMinutes != null) Text("Next only", style = MaterialTheme.typography.labelMedium)
+                        if (timer == null && oneTimeMinutes == null && !range.contains(defaultMinutes)) {
+                            Text("Saved default", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text("%02d:%02d".format(seconds / 60, seconds % 60), fontSize = 56.sp, fontWeight = FontWeight.Normal)
+                        timer?.tagId?.let { id -> state.tags.find { it.id == id }?.let { Text(it.name) } }
+                        if (timer == null && oneTimeMinutes != null) {
+                            IconButton(onClick = { oneTimeMinutes = null }) {
+                                Icon(Icons.Outlined.Restore, "Use saved duration: $defaultMinutes minutes", Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+                if (timer == null && mode == TimerMode.FOCUS) TagPicker(state.tags, selectedTag) { selectedTag = it }
+                else if (timer == null) Spacer(Modifier.height(40.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Today")
+                    Text(formatDuration(todayTotal), fontWeight = FontWeight.Medium)
+                }
             }
-        }
-        if (timer == null) {
-            if (mode == TimerMode.FOCUS) TagPicker(state.tags, selectedTag) { selectedTag = it }
-            Button(onClick = { model.act {
-                model.repository.start(mode, selectedTag?.takeIf { id -> state.tags.any { it.id == id && !it.archived } }, oneTimeMinutes)
-                oneTimeMinutes = null
-            } },
-                modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Icon(Icons.Outlined.PlayArrow, null)
-                Spacer(Modifier.width(8.dp)); Text("Start")
-            }
-        } else if (timer.mode == TimerMode.FOCUS) {
-            Button(onClick = { model.act { if (timer.paused) model.repository.resume() else model.repository.pause() } },
-                modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Icon(if (timer.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause, null)
-                Spacer(Modifier.width(8.dp)); Text(if (timer.paused) "Resume" else "Pause")
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { model.act { model.repository.endAndSave() } }, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)) { Text("End & save") }
-                TextButton(onClick = { confirmDiscard = true }, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColors(contentColor = Ink)) { Text("Discard") }
-            }
-        } else {
-            OutlinedButton(onClick = { model.act { model.repository.discard() } }, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)) { Text("End break") }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Today")
-            Text(formatDuration(todayTotal), fontWeight = FontWeight.Medium)
+            TimerActions(
+                timer = timer,
+                mode = mode,
+                onStart = { model.act {
+                    model.repository.start(mode, selectedTag?.takeIf { id -> state.tags.any { it.id == id && !it.archived } }, oneTimeMinutes)
+                    oneTimeMinutes = null
+                } },
+                onSkip = { model.act { model.repository.skip() } },
+                onPauseResume = { model.act { if (timer?.paused == true) model.repository.resume() else model.repository.pause() } },
+                onDiscard = { confirmDiscard = true },
+                onSaveContinue = { model.act { model.repository.endAndSave() } },
+            )
         }
     }
     if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text("Discard session?") },
         confirmButton = { TextButton(onClick = { model.act { model.repository.discard() }; confirmDiscard = false }) { Text("Discard") } },
         dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancel") } })
+}
+
+@Composable
+private fun TimerActions(
+    timer: ActiveTimer?, mode: TimerMode,
+    onStart: () -> Unit, onSkip: () -> Unit, onPauseResume: () -> Unit,
+    onDiscard: () -> Unit, onSaveContinue: () -> Unit,
+) {
+    val modeName = if (mode == TimerMode.FOCUS) "focus" else "break"
+    val nextName = if (mode.next() == TimerMode.FOCUS) "focus" else "break"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (timer == null) {
+            FilledIconButton(onClick = onStart, modifier = Modifier.size(64.dp)) {
+                Icon(Icons.Outlined.PlayArrow, "Start $modeName", Modifier.size(32.dp))
+            }
+            OutlinedIconButton(onClick = onSkip, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Outlined.SkipNext, "Skip to $nextName", Modifier.size(28.dp))
+            }
+        } else {
+            OutlinedIconButton(onClick = onDiscard, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Outlined.Close, "Discard session", Modifier.size(28.dp))
+            }
+            FilledIconButton(onClick = onPauseResume, modifier = Modifier.size(64.dp)) {
+                Icon(if (timer.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                    if (timer.paused) "Resume" else "Pause", Modifier.size(32.dp))
+            }
+            OutlinedIconButton(onClick = onSaveContinue, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Outlined.Done, "Save and continue to $nextName", Modifier.size(28.dp))
+            }
+        }
+    }
 }

@@ -142,6 +142,80 @@ class RepositoryTest {
         assertEquals(9_000_000L, repository.snapshot.value!!.timer!!.plannedMs)
     }
 
+    @Test fun skipPersistsTheNextModeWithoutRecordingTime() = runBlocking {
+        val preferences = repository.snapshot.value!!.preferences
+        repository.skip()
+        assertEquals(TimerMode.BREAK, repository.snapshot.value!!.nextMode)
+        assertNull(repository.snapshot.value!!.timer)
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertEquals(TimerMode.BREAK, reloaded.snapshot.value!!.nextMode)
+        reloaded.skip()
+        assertEquals(TimerMode.FOCUS, reloaded.snapshot.value!!.nextMode)
+        assertEquals(preferences, reloaded.snapshot.value!!.preferences)
+        assertTrue(reloaded.snapshot.value!!.events.isEmpty())
+    }
+
+    @Test fun saveContinuesToBreakThenBackToFocusWithoutAutomaticStarts() = runBlocking {
+        repository.start(TimerMode.FOCUS, "reading")
+        seconds = 120
+        repository.endAndSave()
+        assertEquals(TimerMode.BREAK, repository.snapshot.value!!.nextMode)
+        assertNull(repository.snapshot.value!!.timer)
+        assertEquals(120_000L, repository.snapshot.value!!.events.single().durationMs)
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertEquals(TimerMode.BREAK, reloaded.snapshot.value!!.nextMode)
+        reloaded.start(TimerMode.BREAK, null)
+        seconds = 150
+        reloaded.pause()
+        assertTrue(reloaded.snapshot.value!!.timer!!.paused)
+        assertEquals(270_000L, reloaded.snapshot.value!!.timer!!.remainingMs)
+        seconds = 180
+        reloaded.resume()
+        seconds = 210
+        reloaded.endAndSave()
+        assertEquals(TimerMode.FOCUS, reloaded.snapshot.value!!.nextMode)
+        assertNull(reloaded.snapshot.value!!.timer)
+        assertEquals(1, reloaded.snapshot.value!!.events.size)
+    }
+
+    @Test fun discardStaysInTheCurrentModeAndRecordsNothing() = runBlocking {
+        repository.start(TimerMode.FOCUS, null)
+        seconds = 60
+        repository.discard()
+        assertEquals(TimerMode.FOCUS, repository.snapshot.value!!.nextMode)
+        repository.skip()
+        repository.start(TimerMode.BREAK, null)
+        seconds = 90
+        repository.pause()
+        repository.discard()
+        assertEquals(TimerMode.BREAK, repository.snapshot.value!!.nextMode)
+        assertNull(repository.snapshot.value!!.timer)
+        assertTrue(repository.snapshot.value!!.events.isEmpty())
+    }
+
+    @Test fun breakOverrideAcceptsSevenMinutesButRejectsMoreThanThirty() = runBlocking {
+        repository.start(TimerMode.BREAK, null, oneTimeMinutes = 7)
+        assertEquals(420_000L, repository.snapshot.value!!.timer!!.plannedMs)
+        assertEquals(5, repository.snapshot.value!!.preferences.breakMinutes)
+        repository.discard()
+        val before = repository.snapshot.value
+        for (invalid in listOf(0, 4, 31, 120)) {
+            try { repository.start(TimerMode.BREAK, null, invalid); fail("Invalid break override should fail") }
+            catch (_: IllegalArgumentException) { }
+            assertEquals(before, repository.snapshot.value)
+        }
+    }
+
+    @Test fun skipCannotDiscardAnActiveTimer() = runBlocking {
+        repository.start(TimerMode.FOCUS, null)
+        val before = repository.snapshot.value
+        try { repository.skip(); fail("Skip must not replace an active timer") }
+        catch (_: IllegalArgumentException) { }
+        assertEquals(before, repository.snapshot.value)
+    }
+
     private class FakeAlerts : AlertController {
         val completions = mutableListOf<TimerMode>()
         override fun preciseAllowed() = true
