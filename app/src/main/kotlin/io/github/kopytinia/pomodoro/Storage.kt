@@ -81,6 +81,7 @@ class PomodoroRepository(
             state = state.copy(timer = TimerEngine.recoverAfterReboot(timer, now))
             message.value = "Phone restarted. Timer paused at its last saved checkpoint; unrecorded time was not counted."
         }
+        state = state.canonical()
         persist(null, state)
         mutable.value = state
         alerts.schedule(state.timer, now)
@@ -108,7 +109,7 @@ class PomodoroRepository(
     private suspend fun change(block: (AppSnapshot, ClockReading) -> AppSnapshot) = mutex.withLock {
         val old = checkNotNull(mutable.value) { "Data is still loading." }
         val now = clock()
-        val next = block(old, now)
+        val next = block(old, now).canonical()
         if (next == old) return@withLock
         History.validate(next.tags, next.events, next.preferences, now.wallMs)
         persist(old, next)
@@ -172,4 +173,9 @@ class PomodoroRepository(
     }
 
     private fun EventRow.toEvent() = FocusEvent(id, startMs, endMs, tagId, BackupJson.decodeFromString(intervalsJson), source)
+
+    private fun AppSnapshot.canonical() = copy(
+        tags = tags.sortedWith(compareBy<FocusTag> { it.name.lowercase(java.util.Locale.ROOT) }.thenBy { it.id }),
+        events = events.sortedWith(compareByDescending<FocusEvent> { it.startMs }.thenBy { it.id }),
+    )
 }

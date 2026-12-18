@@ -26,7 +26,8 @@ Installing additional apps or toolkits on the laptop or phone requires the
 owner's permission. GitHub CLI and Android Platform-Tools are already approved
 and installed. The owner has also approved JDK 17, Android command-line SDK/build
 tools, and Gradle/library downloads. Installing the app or test package on the
-phone still requires separate permission.
+phone required separate permission, which the owner has now granted for this
+development build, its temporary test package, and device checks.
 
 ## 2. Three main pages
 

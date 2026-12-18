@@ -116,8 +116,13 @@ saving aggregation, backup round trips, invalid references, and overlap validati
 
 The debug APK and integration test APK build successfully. Android lint has no
 errors; remaining advisories include available dependency upgrades and style
-suggestions. Device integration tests and visual inspection require the separate
-phone-installation approval. Update this status after running them.
+suggestions. The owner approved installing and testing the app on the HONOR 600.
+All five device integration tests pass: concurrent completion, paused-session
+recovery, discarded-session late callbacks, invalid-restore preservation, and
+backup/restore with timer cancellation. An initial tag-ordering discrepancy after
+reload was corrected by applying a consistent sort order to repository snapshots.
+The temporary test package has been removed. Notifications and precise alarms
+are enabled for the installed app. Visual inspection is pending phone unlock.
 
 Development APKs use a local Android debug signing key. Keep that key private and
 use a backed-up stable signing key before treating builds as a long-term release.
