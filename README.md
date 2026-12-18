@@ -13,6 +13,7 @@ screen structure, data transfer, and open decisions.
 ## Intended first version
 
 - Configurable focus and break durations; every session starts manually.
+- Pause/resume during focus; paused time does not count toward focus totals.
 - One optional tag per focus session.
 - Separate actions to end and save a session or discard it.
 - Editable history, including adding and deleting past events.

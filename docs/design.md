@@ -1,6 +1,6 @@
 # Pomodoro app: product and design document
 
-Version: 0.1 · 2026-12-18 · Status: draft for product review
+Version: 0.2 · 2026-12-18 · Status: draft for product review
 
 This document records the owner's requirements and a proposed first version.
 Sections marked **Confirmed** capture explicit requests. Sections marked
@@ -53,6 +53,7 @@ pages, keeping exactly three top-level pages.
 - A focus session can have **one optional tag**, such as Reading, Working,
   Pet-projecting, or Studying.
 - The user can define their own tags.
+- A focus session supports **Pause** and **Resume**.
 - During focus, provide two distinct actions: **End & save** and **Discard**.
 - End & save records the actual focus time already spent, even if the planned
   duration has not elapsed. Discard excludes that session from saved history
@@ -67,19 +68,22 @@ pages, keeping exactly three top-level pages.
 - Duration controls while idle.
 - Optional tag selector for focus.
 - One primary Start focus / Start break button while idle.
-- Separate End & save and Discard controls while focus is running.
+- Pause while focus is running; Resume while it is paused.
+- Separate End & save and Discard controls while focus is running or paused.
 - A short summary of today's recorded focus time.
 
 “Break duration” is the interpretation of the original request's “pause length.”
-Pausing and resuming an individual countdown is a separate open decision.
+Pausing an active focus session is a separate control from starting a break.
 
 ### Proposed session lifecycle
 
 | State or action | Result |
 | --- | --- |
 | Idle → Start focus | Create one active session and begin the selected duration. |
+| Pause focus | Freeze remaining time, close the current active interval, and cancel the pending completion alert. |
+| Resume focus | Continue the same session and tag with the saved remaining duration; open a new active interval and schedule its completion alert. |
 | Focus reaches zero | Save the session once, issue the configured alert, and wait. |
-| End & save | End now, save actual elapsed focus time, cancel the pending alert, and wait. |
+| End & save, running or paused | End now, save the sum of active focus intervals, cancel the pending alert, and wait. |
 | Discard | Cancel this session and its pending alert; save no focus event. |
 | Waiting after focus | Offer Start break; also allow choosing focus again. |
 | Break reaches zero | Issue the configured alert and wait for a manual action. |
@@ -90,13 +94,24 @@ are 25 minutes for focus and 5 minutes for a break. Both are editable and
 remembered; a future preference change affects the next session, not an already
 running session. Only one timer can be active at a time.
 
+Pausing never starts a break or another session. Resuming always requires a user
+action. Proposed counting rule: paused time is excluded from all focus totals.
+For example, focus from 09:00 to 09:10, pause until 09:15, then focus until 09:30
+records one session with 25 minutes of focus across a 30-minute overall span.
+A session with no active elapsed time adds no focus event.
+
 ### Proposed reliability requirements
 
 - Locking the phone, changing pages, and switching apps do not reset the timer.
 - Returning to the app shows the correct remaining time.
+- A paused focus session stays paused after locking the phone, changing pages,
+  or restarting the app process. Preserve its remaining time and active intervals.
 - A persisted active session and an Android alarm support recovery when the app
   process is recreated. The visible countdown is calculated from a deadline.
 - Finishing through the UI or an alarm produces at most one saved focus event.
+- Ignore obsolete completion alarms after pause, resume, save, or discard. If
+  a timer has already reached zero when Pause is pressed, finish it once rather
+  than creating a paused, already-completed session.
 - Reboot and clock-change recovery must have an explicit, tested behavior before
   release. Until that behavior is agreed, do not claim uninterrupted operation
   across a reboot or after the user force-stops the app.
@@ -140,9 +155,10 @@ the only theme required for version one.
 ### Proposed counting rules
 
 - Count recorded focus time, including manually added events and sessions ended
-  using End & save. Breaks and discarded sessions do not contribute.
+  using End & save. Breaks, paused time, and discarded sessions do not contribute.
 - Edits immediately update all relevant daily totals and period views.
-- A session crossing midnight contributes the relevant portion to each day.
+- A session crossing midnight contributes each active interval's relevant portion
+  to each day. Paused intervals contribute nothing on either day.
 - Store timestamps as absolute instants. Calendar grouping uses the phone's
   current local time zone, so travel can change which day a boundary event falls
   into; this is a proposed rule to review.
@@ -158,6 +174,11 @@ optional tag per focus session.
 **Proposed**
 
 - Event form: start date/time, end date/time, optional tag, and computed duration.
+- For a session with pauses, show editable active intervals in an expandable
+  section. Editing the session start/end adjusts its first/last active boundary
+  only when valid; reject changes that would leave intervals out of bounds,
+  reversed, or overlapping. Preserve pause exclusions. A manually added event
+  defaults to one uninterrupted active interval.
 - End must be after start, and finished events cannot extend into the future.
 - Preserve event identity when editing; statistics are derived from events.
 - Distinguish timer-completed, ended-early, and manually entered records.
@@ -203,6 +224,10 @@ tags, settings, and recoverable active-timer state locally. Keep visualization
 themes separate from the event model. Define versioned database migrations so
 app updates preserve existing history.
 
+Saved focus events retain their active intervals so pauses remain excluded after
+editing, day-boundary splitting, or restoring a backup. Active-timer state also
+records whether it is running or paused and the saved remaining duration.
+
 The app works offline. A backend, account, subscription, and automatic multi-device
 synchronization are not required for the first version. Android's normal device
 storage protection remains in place; add no custom encryption layer.
@@ -211,10 +236,11 @@ storage protection remains in place; add no custom encryption layer.
 
 - Export a plain, versioned **JSON file** containing all saved focus events,
   tags (including archived tags), app settings, and a format version.
-- Include event IDs, timestamps, and provenance so restore preserves history.
-- Export a consistent snapshot. Explain if a running timer is excluded; do not
-  silently export a partly written event. Proposed rule: active countdowns are
-  excluded, while completed history and settings are included.
+- Include event IDs, timestamps, active intervals, and provenance so restore
+  preserves history and paused-time exclusions.
+- Export a consistent snapshot. Explain if a running or paused session is
+  excluded; do not silently export a partly written event. Proposed rule:
+  unfinished sessions are excluded, while completed history and settings are included.
 - Use Android's file picker to save to a location selected by the user, such as
   local storage or an available cloud document provider.
 - To survive a phone reset, the user must copy the file off the phone or save it
@@ -253,11 +279,14 @@ Technical references:
    verify matching data. Corrupt or unsupported backups do not damage existing data.
 10. Verify the app's primary flow with notification permission denied and with
     system sound/vibration disabled, without crashes or misleading status.
+11. Pause focus, wait, lock and reopen the phone, then resume. Verify that the
+    countdown stayed frozen, no completion alert fired while paused, and only
+    active time is counted. Repeat End & save and Discard while paused; verify
+    correct totals and no stale alerts. Check a pause that spans midnight and
+    confirm the same totals after editing and backup/restore.
 
 ## 9. Remaining product decisions
 
-- Is pause/resume within an active focus session needed? If yes, exclude paused
-  time from focus totals and preserve the individual active intervals.
 - Do breaks need editable event history, or are editable focus events sufficient?
 - Should any daily focus goal influence the visualization, or should the first
   version display time without a target? No target or penalty is assumed yet.
