@@ -5,7 +5,9 @@ over weeks, months, and years.
 
 ## Project status
 
-Product and design planning. The Android app has not been implemented yet.
+The first Kotlin/Compose implementation is available as a development build.
+It targets Android 16 and newer. Device validation is in progress; this is an
+early personal project, not a production release.
 
 See the [design document](docs/design.md) for requirements, proposed behavior,
 screen structure, data transfer, and open decisions.
@@ -22,6 +24,22 @@ screen structure, data transfer, and open decisions.
 - Local storage with portable backup and restore.
 
 The initial test device is a HONOR 600 running Android 16.
+
+## Build and test
+
+Use JDK 17 and an Android SDK containing platform 36 and Build Tools 36.0.0.
+Set `JAVA_HOME` to your JDK and `ANDROID_HOME` to your SDK, or set `sdk.dir` in
+an untracked `local.properties` file. Android Studio is optional.
+
+```sh
+./gradlew :core:test :app:assembleDebug :app:lintDebug
+```
+
+The installable development package is generated at
+`app/build/outputs/apk/debug/app-debug.apk`.
+
+See [development notes](docs/development.md) for the architecture, device tests,
+backup format, and current limitations.
 
 ## License
 

@@ -1,0 +1,175 @@
+package io.github.kopytinia.pomodoro
+
+import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.room.*
+import io.github.kopytinia.pomodoro.core.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+
+@Entity(tableName = "tags")
+data class TagRow(@PrimaryKey val id: String, val name: String, val color: Long, val archived: Boolean)
+
+@Entity(tableName = "events")
+data class EventRow(
+    @PrimaryKey val id: String, val startMs: Long, val endMs: Long,
+    val tagId: String?, val intervalsJson: String, val source: String,
+)
+
+@Entity(tableName = "state")
+data class StateRow(@PrimaryKey val key: String, val payload: String)
+
+@Dao
+interface PomodoroDao {
+    @Query("SELECT * FROM tags ORDER BY name") suspend fun tags(): List<TagRow>
+    @Query("SELECT * FROM events ORDER BY startMs DESC") suspend fun events(): List<EventRow>
+    @Query("SELECT * FROM state WHERE `key` = :key") suspend fun state(key: String): StateRow?
+    @Upsert suspend fun upsertTags(rows: List<TagRow>)
+    @Upsert suspend fun upsertEvents(rows: List<EventRow>)
+    @Upsert suspend fun upsertState(row: StateRow)
+    @Query("DELETE FROM tags WHERE id IN (:ids)") suspend fun deleteTags(ids: List<String>)
+    @Query("DELETE FROM events WHERE id IN (:ids)") suspend fun deleteEvents(ids: List<String>)
+    @Query("DELETE FROM state WHERE `key` = :key") suspend fun deleteState(key: String)
+}
+
+@Database(entities = [TagRow::class, EventRow::class, StateRow::class], version = 1, exportSchema = true)
+abstract class PomodoroDatabase : RoomDatabase() {
+    abstract fun dao(): PomodoroDao
+}
+
+class PomodoroRepository(
+    private val context: Context,
+    private val database: PomodoroDatabase,
+    val alerts: AlertController = TimerAlerts(context),
+    private val clockSource: () -> ClockReading = {
+        ClockReading(System.currentTimeMillis(), SystemClock.elapsedRealtime(),
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0))
+    },
+) {
+    private val dao = database.dao()
+    private val mutex = Mutex()
+    private val mutable = MutableStateFlow<AppSnapshot?>(null)
+    val snapshot = mutable.asStateFlow()
+    val message = MutableStateFlow<String?>(null)
+    fun clock() = clockSource()
+
+    suspend fun initialize() = mutex.withLock {
+        if (mutable.value != null) return@withLock
+        val prefsRow = dao.state("preferences")
+        var state = if (prefsRow == null) {
+            AppSnapshot(tags = listOf(
+                FocusTag("reading", "Reading", 0xFFA9E66F),
+                FocusTag("working", "Working", 0xFFB6A1FF),
+                FocusTag("pet-project", "Pet project", 0xFFFFAB91),
+                FocusTag("studying", "Studying", 0xFF7ED7E5),
+            ))
+        } else {
+            AppSnapshot(
+                tags = dao.tags().map { FocusTag(it.id, it.name, it.color, it.archived) },
+                events = dao.events().map { it.toEvent() },
+                preferences = BackupJson.decodeFromString(prefsRow.payload),
+                timer = dao.state("timer")?.let { BackupJson.decodeFromString<ActiveTimer>(it.payload) },
+            )
+        }
+        val now = clock()
+        val timer = state.timer
+        if (timer != null && timer.bootCount != now.bootCount) {
+            state = state.copy(timer = TimerEngine.recoverAfterReboot(timer, now))
+            message.value = "Phone restarted. Timer paused at its last saved checkpoint; unrecorded time was not counted."
+        }
+        persist(null, state)
+        mutable.value = state
+        alerts.schedule(state.timer, now)
+    }
+
+    private suspend fun persist(old: AppSnapshot?, next: AppSnapshot) = database.withTransaction {
+        if (old?.tags != next.tags) {
+            val removed = old?.tags.orEmpty().map { it.id } - next.tags.map { it.id }.toSet()
+            if (removed.isNotEmpty()) dao.deleteTags(removed)
+            dao.upsertTags(next.tags.map { TagRow(it.id, it.name, it.color, it.archived) })
+        }
+        if (old?.events != next.events) {
+            val removed = old?.events.orEmpty().map { it.id } - next.events.map { it.id }.toSet()
+            if (removed.isNotEmpty()) dao.deleteEvents(removed)
+            dao.upsertEvents(next.events.filter { e -> old?.events?.find { it.id == e.id } != e }
+                .map { EventRow(it.id, it.startMs, it.endMs, it.tagId, BackupJson.encodeToString(it.intervals), it.source) })
+        }
+        if (old?.preferences != next.preferences) dao.upsertState(StateRow("preferences", BackupJson.encodeToString(next.preferences)))
+        if (old == null || old.timer != next.timer) {
+            if (next.timer == null) dao.deleteState("timer")
+            else dao.upsertState(StateRow("timer", BackupJson.encodeToString(next.timer)))
+        }
+    }
+
+    private suspend fun change(block: (AppSnapshot, ClockReading) -> AppSnapshot) = mutex.withLock {
+        val old = checkNotNull(mutable.value) { "Data is still loading." }
+        val now = clock()
+        val next = block(old, now)
+        if (next == old) return@withLock
+        History.validate(next.tags, next.events, next.preferences, now.wallMs)
+        persist(old, next)
+        mutable.value = next
+        if (old.timer != next.timer) alerts.schedule(next.timer, now)
+    }
+
+    suspend fun start(mode: TimerMode, tagId: String?) = change { state, now ->
+        require(state.timer == null) { "End the current session first." }
+        val minutes = if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes
+        state.copy(timer = TimerEngine.start(mode, minutes, tagId, now))
+    }
+
+    suspend fun pause() {
+        completeIfDue()
+        change { state, now -> state.copy(timer = state.timer?.let { TimerEngine.pause(it, now) }) }
+    }
+    suspend fun resume() = change { state, now -> state.copy(timer = state.timer?.let { TimerEngine.resume(it, now) }) }
+    suspend fun discard() = change { state, _ -> state.copy(timer = null) }
+    suspend fun endAndSave() = change { state, now ->
+        val timer = state.timer ?: return@change state
+        val event = TimerEngine.savedEvent(timer, now, completed = timer.remaining(now) == 0L)
+        state.copy(timer = null, events = if (event == null) state.events else state.events + event)
+    }
+
+    suspend fun completeIfDue(expectedId: String? = null) {
+        var finished: TimerMode? = null
+        change { state, now ->
+            val timer = state.timer ?: return@change state
+            if (expectedId != null && timer.id != expectedId) return@change state
+            if (timer.paused || timer.remaining(now) > 0) return@change state
+            val event = TimerEngine.savedEvent(timer, now, completed = true)
+            finished = timer.mode
+            state.copy(timer = null, events = if (event == null) state.events else state.events + event)
+        }
+        finished?.let { mode -> snapshot.value?.preferences?.let { alerts.finished(mode, it) } }
+    }
+
+    suspend fun preferences(value: Preferences) = change { state, _ -> state.copy(preferences = value) }
+    suspend fun saveTag(value: FocusTag) = change { state, _ -> state.copy(tags = state.tags.filterNot { it.id == value.id } + value) }
+    suspend fun saveEvent(value: FocusEvent) = change { state, now ->
+        val running = state.timer
+        if (running != null) {
+            val elapsedEnd = if (running.paused) running.intervals.lastOrNull()?.endMs ?: running.startedAtMs else now.wallMs
+            require(value.intervals.none { it.startMs < elapsedEnd && it.endMs > running.startedAtMs }) {
+                "End the current timer before adding overlapping history."
+            }
+        }
+        state.copy(events = state.events.filterNot { it.id == value.id } + value)
+    }
+    suspend fun deleteEvent(id: String) = change { state, _ -> state.copy(events = state.events.filterNot { it.id == id }) }
+
+    suspend fun exportBackup(): String = mutex.withLock {
+        val state = checkNotNull(mutable.value)
+        BackupJson.encodeToString(Backup(exportedAtMs = clock().wallMs, tags = state.tags, events = state.events, preferences = state.preferences))
+    }
+
+    suspend fun restore(backup: Backup) = change { _, now ->
+        History.validate(backup.tags, backup.events, backup.preferences, now.wallMs)
+        AppSnapshot(backup.tags, backup.events, backup.preferences)
+    }
+
+    private fun EventRow.toEvent() = FocusEvent(id, startMs, endMs, tagId, BackupJson.decodeFromString(intervalsJson), source)
+}

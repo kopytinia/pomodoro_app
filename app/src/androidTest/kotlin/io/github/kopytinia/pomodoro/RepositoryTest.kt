@@ -1,0 +1,111 @@
+package io.github.kopytinia.pomodoro
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.kopytinia.pomodoro.core.*
+import kotlinx.coroutines.*
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import java.time.Instant
+
+@RunWith(AndroidJUnit4::class)
+class RepositoryTest {
+    private lateinit var context: Context
+    private lateinit var database: PomodoroDatabase
+    private lateinit var repository: PomodoroRepository
+    private val base = Instant.parse("2026-12-17T09:00:00Z").toEpochMilli()
+    private var seconds = 0L
+    private val alerts = FakeAlerts()
+    private fun clock() = ClockReading(base + seconds * 1000, 100_000 + seconds * 1000, 7)
+    private fun newRepository() = PomodoroRepository(context, database, alerts, ::clock)
+
+    @Before fun setup() {
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(context, PomodoroDatabase::class.java).build()
+        repository = newRepository()
+        runBlocking { repository.initialize() }
+    }
+    @After fun close() { database.close() }
+
+    @Test fun pausedSessionSurvivesRepositoryRecreation() = runBlocking {
+        repository.start(TimerMode.FOCUS, "reading")
+        seconds = 120
+        repository.pause()
+        repository = newRepository()
+        repository.initialize()
+        assertTrue(repository.snapshot.value!!.timer!!.paused)
+        seconds = 600
+        repository.resume()
+        seconds = 660
+        repository.endAndSave()
+        val saved = repository.snapshot.value!!.events.single()
+        assertEquals(180_000L, saved.durationMs)
+        assertEquals(2, saved.intervals.size)
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertEquals(saved, reloaded.snapshot.value!!.events.single())
+        assertNull(reloaded.snapshot.value!!.timer)
+    }
+
+    @Test fun concurrentCompletionSavesAndAlertsOnlyOnce() = runBlocking {
+        repository.preferences(Preferences(focusMinutes = 1))
+        repository.start(TimerMode.FOCUS, null)
+        val id = repository.snapshot.value!!.timer!!.id
+        seconds = 90
+        coroutineScope { repeat(10) { launch(Dispatchers.Default) { repository.completeIfDue(id) } } }
+        assertEquals(1, repository.snapshot.value!!.events.size)
+        assertEquals(60_000L, repository.snapshot.value!!.events.single().durationMs)
+        assertEquals(1, alerts.completions.size)
+        assertNull(repository.snapshot.value!!.timer)
+    }
+
+    @Test fun discardedSessionIgnoresLateAlarm() = runBlocking {
+        repository.start(TimerMode.FOCUS, null)
+        val id = repository.snapshot.value!!.timer!!.id
+        seconds = 60
+        repository.pause()
+        repository.discard()
+        seconds = 3600
+        repository.completeIfDue(id)
+        assertTrue(repository.snapshot.value!!.events.isEmpty())
+        assertTrue(alerts.completions.isEmpty())
+    }
+
+    @Test fun invalidRestoreLeavesDatabaseUnchanged() = runBlocking {
+        val original = repository.snapshot.value!!
+        val invalid = Backup(exportedAtMs = base, tags = emptyList(), preferences = Preferences(), events = listOf(
+            FocusEvent("bad", base - 60_000, base, "missing-tag", listOf(FocusInterval(base - 60_000, base)))
+        ))
+        try { repository.restore(invalid); fail("Invalid restore should fail") }
+        catch (_: IllegalArgumentException) { }
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertEquals(original, reloaded.snapshot.value)
+    }
+
+    @Test fun backupRestorePreservesHistoryAndCancelsActiveTimer() = runBlocking {
+        repository.start(TimerMode.FOCUS, "reading")
+        seconds = 120
+        repository.endAndSave()
+        repository.saveTag(repository.snapshot.value!!.tags.first { it.id == "reading" }.copy(archived = true))
+        val backup = History.parseBackup(repository.exportBackup(), clock().wallMs)
+        repository.start(TimerMode.BREAK, null)
+        repository.restore(backup)
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertEquals(backup.events, reloaded.snapshot.value!!.events)
+        assertEquals(backup.preferences, reloaded.snapshot.value!!.preferences)
+        assertTrue(reloaded.snapshot.value!!.tags.first { it.id == "reading" }.archived)
+        assertNull(reloaded.snapshot.value!!.timer)
+    }
+
+    private class FakeAlerts : AlertController {
+        val completions = mutableListOf<TimerMode>()
+        override fun preciseAllowed() = true
+        override fun schedule(timer: ActiveTimer?, clock: ClockReading) = Unit
+        override fun finished(mode: TimerMode, preferences: Preferences) { completions.add(mode) }
+    }
+}

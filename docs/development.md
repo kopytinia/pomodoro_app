@@ -1,0 +1,123 @@
+# Development notes
+
+## First implementation
+
+The initial app implements the three swipeable pages, manual focus and break
+starts, focus pause/resume, separate save/discard actions, optional tags, editable
+focus history, daily rectangle statistics, alert settings, and JSON backup/restore.
+
+The design is intentionally the initial rectangles theme. Forests, jars, and
+user-authored themes are future work. Break history is not recorded as focus.
+
+## Source structure
+
+- `core/`: Android-independent Kotlin models, timer transitions, history
+  validation, calendar aggregation, and backup serialization. This module has
+  JVM unit tests and does not require installing anything on a phone.
+- `app/`: Compose screens, a Room database, transactional repository, Android
+  alarms/notifications, and system file-picker integration.
+- `app/schemas/`: exported Room database schemas, committed so future migrations
+  can be checked against the data format that shipped.
+- `app/src/androidTest/`: integration checks for persistence, duplicate completion,
+  discarded sessions, and backup/restore. They use an isolated in-memory database
+  and fake alerts, never a user's saved focus history.
+
+## Build tools
+
+The repository includes the official Gradle 8.13 wrapper. Its JAR was checked
+against Gradle's published SHA-256; the distribution checksum is also pinned in
+the wrapper configuration. Build/library versions are pinned together rather
+than automatically following the newest release of each dependency.
+
+The app's source is Kotlin. The JDK runs Gradle and the Kotlin/Android build
+tools; it does not mean that the application is written in Java.
+
+Required locally:
+
+- JDK 17.
+- Android SDK platform 36 and Build Tools 36.0.0.
+- An Android SDK path through `ANDROID_HOME` or untracked `local.properties`.
+
+```sh
+./gradlew :core:test :app:assembleDebug :app:lintDebug
+```
+
+The app's minimum and target Android API level are both 36. No emulator is needed
+when testing on the owner's phone. SDKs, caches, local paths, signing keys, build
+outputs, and real user backups must remain outside source control.
+
+## Device checks
+
+Running this command installs the app and its test package on a connected device.
+Obtain the owner's permission before running it:
+
+```sh
+./gradlew :app:connectedDebugAndroidTest
+```
+
+In addition to automated tests, inspect all pages on the actual device. Verify
+timer pause/resume, save/discard, event editing, period changes, tag management,
+backup export/import through the system picker, and alerts with the screen locked.
+Enable notifications and precise alarms through the app's Settings for on-time
+background alerts. Android channel settings and Do Not Disturb remain effective.
+
+## Timer persistence
+
+A running timer uses Android's elapsed realtime clock. A screen redraw or delayed
+callback does not extend the planned focus time. Pauses close an active interval;
+resuming opens another. Statistics sum those intervals rather than subtracting
+the session's outer start/end times.
+
+Room transactions persist each action before publishing its new UI state.
+Foreground polling and background alarms use the same synchronized completion
+operation. The event keeps the timer's ID, and stale callbacks cannot save it twice.
+If exact-alarm permission is missing, the countdown remains correct but Android
+may deliver the background alert late; the UI explains that limitation.
+
+After a phone restart, an unfinished session is recovered paused at its last
+persisted transition. Previously closed active intervals survive; an in-flight
+interval since the last transition is not guessed or counted. The app explains
+this recovery rather than silently counting powered-off time. Force-stopping an
+app suppresses its background execution until it is opened again.
+
+This alpha does not fully handle manually changing the system clock during an
+active session. Elapsed-time countdowns remain monotonic, but history timestamps
+may need correction. Do not promise full clock-change recovery until implemented
+and tested. Changing the time zone changes calendar grouping without changing
+recorded elapsed durations.
+
+## Data and transfer
+
+Room database version 1 stores tags, focus events and active intervals, settings,
+and active-timer state. The schema must evolve with explicit migrations; never
+enable destructive migration as a substitute for preserving history.
+
+Export uses Android's system file picker and writes plain JSON with format version
+1, an export timestamp, tags, saved focus events (including active intervals), and
+preferences. Running and paused sessions are excluded. Export while a timer is
+running therefore copies completed history without changing the current timer.
+
+Restore is deliberately a replacement operation. A preview gives event/tag
+counts and asks the user to confirm replacement before any mutation. The file is
+validated first, including supported version, IDs, tag references, past ordered
+timestamps, and non-overlapping active intervals. Replacement occurs in one
+transaction and cancels any current timer. Invalid files leave existing data alone.
+
+System sound URIs are device-specific. A missing sound uses the new phone's
+system default. No custom encryption or account is required. Automatic Android
+backup is disabled for this alpha; portable transfer uses explicit JSON backups.
+Keep backups on a laptop or cloud provider before resetting the phone.
+
+## Verification status
+
+The 12 core unit tests cover pause/resume, early stop, late completion, breaks,
+zero-duration sessions, monotonic countdown, reboot recovery, midnight and daylight
+saving aggregation, backup round trips, invalid references, and overlap validation.
+
+The debug APK and integration test APK build successfully. Android lint has no
+errors; remaining advisories include available dependency upgrades and style
+suggestions. Device integration tests and visual inspection require the separate
+phone-installation approval. Update this status after running them.
+
+Development APKs use a local Android debug signing key. Keep that key private and
+use a backed-up stable signing key before treating builds as a long-term release.

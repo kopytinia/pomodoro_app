@@ -1,6 +1,6 @@
 # Pomodoro app: product and design document
 
-Version: 0.2 · 2026-12-18 · Status: draft for product review
+Version: 0.3 · 2026-12-18 · Status: first implementation in development
 
 This document records the owner's requirements and a proposed first version.
 Sections marked **Confirmed** capture explicit requests. Sections marked
@@ -24,7 +24,9 @@ scaling rather than treating physical pixels as layout units.
 
 Installing additional apps or toolkits on the laptop or phone requires the
 owner's permission. GitHub CLI and Android Platform-Tools are already approved
-and installed. No Android app has been built or installed for this project.
+and installed. The owner has also approved JDK 17, Android command-line SDK/build
+tools, and Gradle/library downloads. Installing the app or test package on the
+phone still requires separate permission.
 
 ## 2. Three main pages
 
@@ -297,5 +299,6 @@ Technical references:
 - Choose the visual direction: colors, typography, spacing, and bar styling.
   Forest and jar themes remain future artwork rather than first-version promises.
 
-Next deliverable: a visual mockup of the three main pages using the rectangle
-theme, before implementing the Android app.
+The owner has authorized implementation. The first implementation uses the
+rectangle theme across the three main pages. See [development notes](development.md)
+for build and verification status; further visual refinement follows device review.
