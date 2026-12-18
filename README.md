@@ -22,6 +22,7 @@ screen structure, data transfer, and open decisions.
 - Daily progress shown as colored rectangles in week, month, and year views.
 - System sounds and vibration at the end of a timer.
 - Local storage with portable backup and restore.
+- Light appearance by default, independent of the phone's system theme.
 
 The initial test device is a HONOR 600 running Android 16.
 

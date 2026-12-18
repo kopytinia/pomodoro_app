@@ -48,7 +48,7 @@ fun EventEditor(state: AppSnapshot, existing: FocusEvent?, selectedDay: LocalDat
                     intervals[intervals.lastIndex] = intervals.last().copy(endMs = value)
                 }
                 TagPicker(state.tags, tag) { tag = it }
-                Text("Active focus: ${formatDuration(event.durationMs)}", color = Lime, style = MaterialTheme.typography.titleMedium)
+                Text("Active focus: ${formatDuration(event.durationMs)}", color = Accent, style = MaterialTheme.typography.titleMedium)
                 Text("Times use ${zone.id}. Paused time is excluded.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 if (intervals.size > 1) {
                     TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide active intervals" else "Edit active intervals (${intervals.size})") }

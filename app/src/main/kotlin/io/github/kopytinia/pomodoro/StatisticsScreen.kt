@@ -75,7 +75,7 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
         }
         item {
             SectionCard("Recorded focus") {
-                Text(formatDuration(totals.values.sumOf { it.values.sum() }), style = MaterialTheme.typography.headlineLarge, color = Lime)
+                Text(formatDuration(totals.values.sumOf { it.values.sum() }), style = MaterialTheme.typography.headlineLarge, color = Accent)
                 Text("Top of scale: ${formatDuration(scale)} per day", style = MaterialTheme.typography.bodySmall, color = Muted)
                 if (period != 2) {
                     totals.keys.toList().chunked(7).forEach { days ->
@@ -108,7 +108,7 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(selected.format(DateTimeFormatter.ofPattern("EEEE, d MMM")), style = MaterialTheme.typography.titleMedium)
                     val duration = History.dailyTotals(state.events, selected, selected.plusDays(1), zone).getValue(selected).values.sum()
-                    Text(formatDuration(duration), color = Lime)
+                    Text(formatDuration(duration), color = Accent)
                 }
                 FilledTonalButton(onClick = { adding = true }) { Icon(Icons.Outlined.Add, null); Text("Add") }
             }
@@ -129,7 +129,7 @@ fun StatisticsScreen(state: AppSnapshot, model: MainViewModel) {
                         val to = Instant.ofEpochMilli(event.endMs).atZone(zone).format(timeFormat)
                         Text("$from – $to${if (event.intervals.size > 1) " · with pauses" else ""}", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(formatDuration(event.durationMs), color = Lime)
+                    Text(formatDuration(event.durationMs), color = Accent)
                     Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
                 }
             }
@@ -152,7 +152,7 @@ private fun DayBars(
                 contentDescription = "${day}: ${formatDuration(sum)} of focus"
             }.clickable { onSelect(day) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.height(chartHeight).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                    if (sum == 0L) Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0xFF394155), RoundedCornerShape(3.dp)))
+                    if (sum == 0L) Box(Modifier.fillMaxWidth().height(3.dp).background(Track, RoundedCornerShape(3.dp)))
                     else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Bottom) {
                         parts.entries.sortedBy { it.key.orEmpty() }.forEach { (tagId, duration) ->
                             Box(Modifier.fillMaxWidth().height((chartHeight.value * duration / scale).coerceAtLeast(1f).dp)
@@ -161,8 +161,8 @@ private fun DayBars(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                if (!dense) Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.labelSmall, color = if (day == selected) Lime else Muted)
-                else Box(Modifier.size(3.dp).background(if (day == selected) Lime else Color.Transparent))
+                if (!dense) Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.labelSmall, color = if (day == selected) Accent else Muted)
+                else Box(Modifier.size(3.dp).background(if (day == selected) Accent else Color.Transparent))
             }
         }
         if (days.size < 7 && !dense) repeat(7 - days.size) { Spacer(Modifier.weight(1f)) }

@@ -1,6 +1,6 @@
 # Pomodoro app: product and design document
 
-Version: 0.3 · 2026-12-18 · Status: first implementation in development
+Version: 0.4 · 2026-12-18 · Status: first implementation in development
 
 This document records the owner's requirements and a proposed first version.
 Sections marked **Confirmed** capture explicit requests. Sections marked
@@ -132,6 +132,8 @@ A session with no active elapsed time adds no focus event.
 - Possible later themes include a forest, where each tree represents a day and
   grows with focus time, and jars whose liquid level reflects focus time.
 - The final artistic appearance has not been chosen.
+- The app uses a **light appearance by default**, independently of the phone's
+  system theme. This applies to every page, dialog, launch screen, and system bar.
 
 ### Proposed first visualization
 
@@ -297,7 +299,7 @@ Technical references:
   overlap rule, and replace-only restore behavior.
 - Does a custom theme mean selecting a built-in theme, or should users also be
   able to create or import their own? The architecture should keep that path open.
-- Choose the visual direction: colors, typography, spacing, and bar styling.
+- Refine the light visual direction: colors, typography, spacing, and bar styling.
   Forest and jar themes remain future artwork rather than first-version promises.
 
 The owner has authorized implementation. The first implementation uses the

@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.*
@@ -31,25 +32,42 @@ import io.github.kopytinia.pomodoro.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
-val Ink = Color(0xFF10131C)
-val Panel = Color(0xFF1B2030)
-val Lime = Color(0xFFA9E66F)
-val Lavender = Color(0xFFB6A1FF)
-val Coral = Color(0xFFFFAB91)
-val Muted = Color(0xFFABB1C1)
+val AppBackground = Color(0xFFF7F9F2)
+val Ink = Color(0xFF20291F)
+val Panel = Color.White
+val Accent = Color(0xFF3D682D)
+val Lavender = Color(0xFF71548D)
+val Coral = Color(0xFFA34432)
+val Muted = Color(0xFF60695B)
+val Track = Color(0xFFDEE5D6)
 val Palette = listOf(0xFFA9E66FL, 0xFFB6A1FFL, 0xFFFFAB91L, 0xFF7ED7E5L, 0xFFF3CF75L, 0xFFF49FBDL)
 
-private val Colors = darkColorScheme(
-    primary = Lime, onPrimary = Ink, secondary = Lavender, tertiary = Coral,
-    background = Ink, onBackground = Color(0xFFF4F4EF), surface = Panel,
-    onSurface = Color(0xFFF4F4EF), surfaceVariant = Color(0xFF272E41),
-    onSurfaceVariant = Muted, outline = Color(0xFF444B5F), error = Color(0xFFFFB4AB),
+private val Colors = lightColorScheme(
+    primary = Accent, onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCEBCF), onPrimaryContainer = Color(0xFF213D15),
+    secondary = Accent, onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE2ECD8), onSecondaryContainer = Color(0xFF2C4520),
+    tertiary = Lavender, onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFEEE3F5), onTertiaryContainer = Color(0xFF3A244F),
+    background = AppBackground, onBackground = Ink, surface = Panel, onSurface = Ink,
+    surfaceVariant = Color(0xFFEEF1E7), onSurfaceVariant = Muted,
+    outline = Color(0xFF79836F), outlineVariant = Color(0xFFD6DDCC),
+    surfaceDim = Color(0xFFE3E8DC), surfaceBright = Color(0xFFFCFDF9),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F6EC),
+    surfaceContainer = Color(0xFFEFF3E7), surfaceContainerHigh = Color(0xFFE9EFDF),
+    surfaceContainerHighest = Color(0xFFE3EAD8),
+    inverseSurface = Color(0xFF2E352B), inverseOnSurface = Color(0xFFF2F5EC),
+    inversePrimary = Color(0xFFB0D996), error = Color(0xFFB3261E),
+    onError = Color.White, errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
         val model = ViewModelProvider(this)[MainViewModel::class.java]
         setContent { MaterialTheme(colorScheme = Colors) { PomodoroRoot(model) } }
     }
@@ -142,10 +160,10 @@ fun PomodoroRoot(model: MainViewModel) {
     }
 
     Scaffold(
-        containerColor = Ink,
+        containerColor = AppBackground,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar(containerColor = Ink) {
+            NavigationBar(containerColor = AppBackground) {
                 val labels = listOf("Statistics", "Timer", "Settings")
                 val icons = listOf(Icons.Outlined.BarChart, Icons.Outlined.Timer, Icons.Outlined.Tune)
                 labels.forEachIndexed { index, label ->

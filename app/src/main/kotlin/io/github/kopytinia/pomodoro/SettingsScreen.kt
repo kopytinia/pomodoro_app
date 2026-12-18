@@ -84,7 +84,7 @@ fun SettingsScreen(
         SectionCard("Progress theme") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Palette.take(4).forEachIndexed { index, value -> Box(Modifier.width(16.dp).height((16 + index * 8).dp).background(Color(value), CircleShape)) }
-                Spacer(Modifier.width(8.dp)); Text("Rectangles", color = Lime)
+                Spacer(Modifier.width(8.dp)); Text("Rectangles", color = Accent)
             }
             Text("The first theme. Forests and jars can share the same history later.", style = MaterialTheme.typography.bodySmall, color = Muted)
         }

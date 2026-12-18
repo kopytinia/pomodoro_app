@@ -9,6 +9,11 @@ focus history, daily rectangle statistics, alert settings, and JSON backup/resto
 The design is intentionally the initial rectangles theme. Forests, jars, and
 user-authored themes are future work. Break history is not recorded as focus.
 
+Light appearance is the app default and does not follow system dark mode. Compose
+surfaces, native date/time dialogs, the launch background, and system-bar contrast
+use the light palette. Progress visualization themes remain separate from this
+appearance choice.
+
 ## Source structure
 
 - `core/`: Android-independent Kotlin models, timer transitions, history
@@ -122,7 +127,13 @@ recovery, discarded-session late callbacks, invalid-restore preservation, and
 backup/restore with timer cancellation. An initial tag-ordering discrepancy after
 reload was corrected by applying a consistent sort order to repository snapshots.
 The temporary test package has been removed. Notifications and precise alarms
-are enabled for the installed app. Visual inspection is pending phone unlock.
+are enabled for the installed app. Phone smoke checks confirmed that focus can
+start with a tag, pause across navigation with a frozen countdown, resume, and
+be discarded without adding history. Left/right swipes reach the intended pages.
+Timer, Settings, Statistics, and the duration dialog were inspected in the default
+light appearance; week/month/year selectors were exercised. Status-bar icon
+contrast was corrected during this inspection. The app was left idle on Timer
+with the original 25-minute focus and 5-minute break preferences.
 
 Development APKs use a local Android debug signing key. Keep that key private and
 use a backed-up stable signing key before treating builds as a long-term release.

@@ -30,7 +30,7 @@ import java.time.ZoneId
 @Composable
 fun PageTitle(eyebrow: String, title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(eyebrow.uppercase(), style = MaterialTheme.typography.labelMedium, color = Lime, letterSpacing = 2.sp)
+        Text(eyebrow.uppercase(), style = MaterialTheme.typography.labelMedium, color = Accent, letterSpacing = 2.sp)
         Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Muted)
     }
@@ -108,9 +108,9 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel) {
         }
         Box(Modifier.size(266.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize().padding(8.dp)) {
-                drawArc(Color(0xFF2C3447), -90f, 360f, false, style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
+                drawArc(Track, -90f, 360f, false, style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
                 val progress = if (timer == null) 1f else (remaining.toFloat() / total).coerceIn(0f, 1f)
-                drawArc(if (mode == TimerMode.FOCUS) Lime else Lavender, -90f, 360f * progress,
+                drawArc(if (mode == TimerMode.FOCUS) Accent else Lavender, -90f, 360f * progress,
                     false, style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -147,7 +147,7 @@ fun TimerScreen(state: AppSnapshot, clock: ClockReading, model: MainViewModel) {
             }
         }
         SectionCard("Today's recorded focus") {
-            Text(formatDuration(todayTotal), style = MaterialTheme.typography.headlineMedium, color = Lime)
+            Text(formatDuration(todayTotal), style = MaterialTheme.typography.headlineMedium, color = Accent)
             Text("Every bit of saved focus adds to your progress.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         Text("Swipe right for progress · left for settings", style = MaterialTheme.typography.bodySmall, color = Muted, textAlign = TextAlign.Center)
