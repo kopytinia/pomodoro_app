@@ -302,3 +302,26 @@ all twelve Year groups, and the period controls in the bottom reach area. Day
 details expose Add at the bottom without an extra sheet expansion; Add/Cancel
 works without saving. The app was left idle in Focus, the temporary test package
 was removed, and no focus history was added or changed.
+
+## Inline compact notification controls
+
+The compact notification now embeds Pause/Resume, Save/Finish, and Discard icon
+controls directly beside its mode and countdown. It uses a 48 dp RemoteViews
+layout with DecoratedCustomViewStyle, shared between compact and expanded views.
+The action row that required expansion is removed. Each icon has a 48 dp target
+and a descriptive accessibility label, and reuses the existing immutable,
+session-bound PendingIntent and guarded repository actions. System notification
+text appearances preserve contrast against the phone's notification background.
+The running countdown is a native Chronometer based on elapsed realtime; a
+paused timer uses fixed remaining-time text.
+
+The implementation follows Android's custom notification content API:
+https://developer.android.com/develop/ui/views/notifications/custom-notification
+
+The APK builds and Android lint has no errors. Compared the installed Focusmeter
+notification and verified all three Pomodoro controls are visible on the HONOR
+600 without expansion. Notification metadata confirms no expansion occurred.
+The owner had an active focus session during this update: its original deadline
+was recorded before installation and matched after reopening the updated app.
+No timer action was pressed and the running session was preserved. Action
+handling and persistence code are unchanged from the previously tested version.

@@ -17,7 +17,7 @@ screen structure, data transfer, and open decisions.
 - Configurable focus and break durations; every session starts manually.
 - Circular one-time picker: focus 5–120 minutes in five-minute steps; breaks 5–30 minutes in one-minute steps.
 - Icon-only Start/Skip and Pause/Discard/Save & continue controls.
-- Countdown and Pause/Resume, Save/Finish, and Discard actions in the timer notification.
+- Countdown and inline Pause/Resume, Save/Finish, and Discard icons in the compact timer notification; no expansion needed.
 - Pause/resume during focus and breaks; paused time does not count toward focus totals.
 - One optional tag per focus session.
 - Saving advances to the next mode; discarding keeps the current mode. All starts remain manual.

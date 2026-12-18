@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.github.kopytinia.pomodoro.core.*
@@ -65,15 +67,33 @@ class TimerAlerts(private val context: Context) : AlertController {
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setAllowSystemGeneratedContextualActions(false)
-            .setShowWhen(!timer.paused).setUsesChronometer(!timer.paused).setChronometerCountDown(true)
+            .setShowWhen(false)
             .setWhen(clock.wallMs + remaining)
-            .addAction(0, if (timer.paused) "Resume" else "Pause",
-                actionIntent(timer, if (timer.paused) TimerNotificationAction.RESUME else TimerNotificationAction.PAUSE))
-            .addAction(0, if (timer.mode == TimerMode.FOCUS) "Save & break" else "Finish",
-                actionIntent(timer, TimerNotificationAction.SAVE))
-            .addAction(0, "Discard", actionIntent(timer, TimerNotificationAction.DISCARD))
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(controlViews(timer, clock))
+            .setCustomBigContentView(controlViews(timer, clock))
             .build()
         notifications.notify(1, notification)
+    }
+
+    private fun controlViews(timer: ActiveTimer, clock: ClockReading) = RemoteViews(context.packageName, R.layout.notification_timer).apply {
+        val modeName = if (timer.mode == TimerMode.FOCUS) "Focus" else "Break"
+        val remaining = timer.remaining(clock)
+        val seconds = (remaining + 999) / 1000
+        setTextViewText(R.id.notification_mode, if (timer.paused) "$modeName paused" else modeName)
+        setChronometerCountDown(R.id.notification_countdown, true)
+        setChronometer(R.id.notification_countdown, clock.elapsedMs + remaining, null, !timer.paused)
+        setViewVisibility(R.id.notification_countdown, if (timer.paused) View.GONE else View.VISIBLE)
+        setTextViewText(R.id.notification_paused_time, "%02d:%02d".format(seconds / 60, seconds % 60))
+        setViewVisibility(R.id.notification_paused_time, if (timer.paused) View.VISIBLE else View.GONE)
+        setTextViewText(R.id.notification_pause_resume, if (timer.paused) "▶" else "Ⅱ")
+        setContentDescription(R.id.notification_pause_resume, if (timer.paused) "Resume" else "Pause")
+        setContentDescription(R.id.notification_save, if (timer.mode == TimerMode.FOCUS) "Save and continue to break" else "Finish break")
+        setContentDescription(R.id.notification_discard, "Discard session")
+        setOnClickPendingIntent(R.id.notification_pause_resume,
+            actionIntent(timer, if (timer.paused) TimerNotificationAction.RESUME else TimerNotificationAction.PAUSE))
+        setOnClickPendingIntent(R.id.notification_save, actionIntent(timer, TimerNotificationAction.SAVE))
+        setOnClickPendingIntent(R.id.notification_discard, actionIntent(timer, TimerNotificationAction.DISCARD))
     }
 
     private fun actionIntent(timer: ActiveTimer, action: TimerNotificationAction): PendingIntent {

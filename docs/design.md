@@ -160,8 +160,11 @@ A session with no active elapsed time adds no focus event.
 ### Notification controls
 
 - While a focus session or break is running or paused, show a silent ongoing
-  notification with its mode and remaining time. Expanding it exposes Pause or
-  Resume, Save & break (Finish for breaks), and Discard.
+  notification with its mode, remaining time, and three inline icon controls:
+  Pause/Resume, checkmark (Save & break or Finish), and X (Discard). All controls
+  must be visible and clickable in the compact notification without expansion.
+- Give each icon a 48 dp touch target and an accessible action description.
+  Keep the same compact controls when expanded, without a second action row.
 - Actions operate without opening the app. Saving selects the next mode but
   does not start it. Discard keeps the same mode and records nothing.
 - Bind each action to its session ID. Ignore actions from earlier sessions,

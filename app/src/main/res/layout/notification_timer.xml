@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginEnd="4dp"
+        android:orientation="vertical"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/notification_mode"
+            style="@style/TextAppearance.Compat.Notification.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="12sp" />
+        <Chronometer
+            android:id="@+id/notification_countdown"
+            style="@style/TextAppearance.Compat.Notification.Line2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:fontFeatureSettings="tnum"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/notification_paused_time"
+            style="@style/TextAppearance.Compat.Notification.Line2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:fontFeatureSettings="tnum"
+            android:textSize="14sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/notification_pause_resume"
+        style="@style/Widget.Pomodoro.NotificationControl" />
+    <TextView
+        android:id="@+id/notification_save"
+        style="@style/Widget.Pomodoro.NotificationControl"
+        android:text="✓" />
+    <TextView
+        android:id="@+id/notification_discard"
+        style="@style/Widget.Pomodoro.NotificationControl"
+        android:text="×" />
+</LinearLayout>
