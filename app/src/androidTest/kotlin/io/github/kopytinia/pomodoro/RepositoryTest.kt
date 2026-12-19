@@ -283,10 +283,165 @@ class RepositoryTest {
         assertEquals(TimerMode.BREAK, repository.snapshot.value!!.nextMode)
     }
 
+    @Test fun completionNotificationStartsBothModesManuallyWithSavedDurationsAndTag() = runBlocking {
+        repository.preferences(Preferences(focusMinutes = 1, breakMinutes = 2))
+        repository.start(TimerMode.FOCUS, "reading")
+        seconds = 60
+        repository.completeIfDue()
+        val focus = repository.snapshot.value!!.completedCycle!!
+        seconds = 600 // Waiting after completion must not count as focus or break.
+        assertNull(repository.snapshot.value!!.timer)
+        repository.startNextCycle(focus.id)
+        val breakTimer = repository.snapshot.value!!.timer!!
+        assertEquals(TimerMode.BREAK, breakTimer.mode)
+        assertEquals(clock().wallMs, breakTimer.startedAtMs)
+        assertEquals(120_000L, breakTimer.plannedMs)
+        assertNull(repository.snapshot.value!!.completedCycle)
+        seconds = 720
+        repository.completeIfDue()
+        assertNull(repository.snapshot.value!!.timer)
+        repository.startNextCycle(repository.snapshot.value!!.completedCycle!!.id)
+        val focusTimer = repository.snapshot.value!!.timer!!
+        assertEquals(TimerMode.FOCUS, focusTimer.mode)
+        assertEquals(60_000L, focusTimer.plannedMs)
+        assertEquals("reading", focusTimer.tagId)
+        assertEquals(1, repository.snapshot.value!!.events.size)
+        assertEquals(60_000L, repository.snapshot.value!!.events.single().durationMs)
+    }
+
+    @Test fun completedCycleSurvivesProcessRecreationAndConcurrentStartsConsumeItOnce() = runBlocking {
+        repository.preferences(Preferences(breakMinutes = 1))
+        repository.start(TimerMode.BREAK, null)
+        seconds = 60
+        repository.completeIfDue()
+        val completed = repository.snapshot.value!!.completedCycle!!
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertEquals(completed, reloaded.snapshot.value!!.completedCycle)
+        coroutineScope { repeat(10) { launch(Dispatchers.Default) { reloaded.startNextCycle(completed.id) } } }
+        val started = reloaded.snapshot.value!!
+        assertEquals(TimerMode.FOCUS, started.timer!!.mode)
+        assertNull(started.completedCycle)
+        reloaded.startNextCycle(completed.id)
+        assertEquals(started, reloaded.snapshot.value)
+        assertEquals(1, alerts.completions.size)
+    }
+
+    @Test fun skipInvalidatesCompletionEvenAfterSwitchingBackToTheSameMode() = runBlocking {
+        repository.preferences(Preferences(breakMinutes = 1))
+        repository.start(TimerMode.BREAK, null)
+        seconds = 60
+        repository.completeIfDue()
+        val id = repository.snapshot.value!!.completedCycle!!.id
+        repository.skip()
+        repository.skip()
+        val idle = repository.snapshot.value
+        repository.startNextCycle(id)
+        assertEquals(idle, repository.snapshot.value)
+        assertNull(repository.snapshot.value!!.timer)
+        assertNull(alerts.refreshed.last())
+    }
+
+    @Test fun staleCompletionCannotReplaceANewSessionOrRestartAfterDiscard() = runBlocking {
+        repository.preferences(Preferences(breakMinutes = 1))
+        repository.start(TimerMode.BREAK, null)
+        seconds = 60
+        repository.completeIfDue()
+        val id = repository.snapshot.value!!.completedCycle!!.id
+        repository.start(TimerMode.FOCUS, "working")
+        val active = repository.snapshot.value
+        repository.startNextCycle(id)
+        assertEquals(active, repository.snapshot.value)
+        repository.discard()
+        repository.startNextCycle(id)
+        assertNull(repository.snapshot.value!!.timer)
+    }
+
+    @Test fun nextFocusUsesUpdatedPreferencesAndSkipsArchivedTag() = runBlocking {
+        repository.preferences(Preferences(focusMinutes = 1, breakMinutes = 1))
+        repository.start(TimerMode.FOCUS, "reading")
+        seconds = 60
+        repository.completeIfDue()
+        repository.startNextCycle(repository.snapshot.value!!.completedCycle!!.id)
+        seconds = 120
+        repository.completeIfDue()
+        val id = repository.snapshot.value!!.completedCycle!!.id
+        repository.preferences(Preferences(focusMinutes = 40))
+        repository.saveTag(repository.snapshot.value!!.tags.first { it.id == "reading" }.copy(archived = true))
+        repository.startNextCycle(id)
+        assertEquals(2_400_000L, repository.snapshot.value!!.timer!!.plannedMs)
+        assertNull(repository.snapshot.value!!.timer!!.tagId)
+    }
+
+    @Test fun untaggedFocusRemainsUntaggedAfterReloadInsteadOfReusingAnOlderTag() = runBlocking {
+        repository.start(TimerMode.FOCUS, "reading")
+        seconds = 30
+        repository.endAndSave()
+        repository.start(TimerMode.FOCUS, null)
+        repository.discard()
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertNull(reloaded.snapshot.value!!.lastFocusTagId)
+    }
+
+    @Test fun restoreInvalidatesCompletionWithoutExportingItsStartToken() = runBlocking {
+        repository.preferences(Preferences(breakMinutes = 1))
+        repository.start(TimerMode.BREAK, null)
+        seconds = 60
+        repository.completeIfDue()
+        val id = repository.snapshot.value!!.completedCycle!!.id
+        val backupText = repository.exportBackup()
+        assertFalse(backupText.contains(id))
+        repository.restore(History.parseBackup(backupText, clock().wallMs))
+        repository.startNextCycle(id)
+        assertNull(repository.snapshot.value!!.timer)
+        assertNull(repository.snapshot.value!!.completedCycle)
+    }
+
+    @Test fun upgradeAddsControlsToExistingCompletionWithoutReplayingItsAlert() = runBlocking {
+        repository.skip() // Previous version left an idle break after finishing focus.
+        database.dao().deleteState("last_focus_tag") // This key did not exist before notification starts.
+        val before = repository.snapshot.value!!
+        alerts.visibleCompletion = true
+        val reloaded = newRepository()
+        reloaded.initialize()
+        val cycle = reloaded.snapshot.value!!.completedCycle!!
+        assertEquals(TimerMode.FOCUS, cycle.mode)
+        assertEquals(before.events, reloaded.snapshot.value!!.events)
+        assertTrue(alerts.completions.isEmpty())
+        assertEquals(cycle, alerts.refreshed.last())
+        reloaded.startNextCycle(cycle.id)
+        assertEquals(TimerMode.BREAK, reloaded.snapshot.value!!.timer!!.mode)
+    }
+
+    @Test fun obsoleteVisibleCompletionCannotRearmAfterANewTimerWasDiscarded() = runBlocking {
+        repository.preferences(Preferences(breakMinutes = 1))
+        repository.start(TimerMode.BREAK, null)
+        seconds = 60
+        repository.completeIfDue()
+        val id = repository.snapshot.value!!.completedCycle!!.id
+        repository.start(TimerMode.FOCUS, null)
+        repository.discard()
+        alerts.visibleCompletion = true // Simulate a host notification surviving process death.
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertNull(reloaded.snapshot.value!!.completedCycle)
+        reloaded.startNextCycle(id)
+        assertNull(reloaded.snapshot.value!!.timer)
+        assertFalse(alerts.visibleCompletion)
+    }
+
     private class FakeAlerts : AlertController {
         val completions = mutableListOf<TimerMode>()
+        val refreshed = mutableListOf<CompletedCycle?>()
+        var visibleCompletion = false
         override fun preciseAllowed() = true
-        override fun schedule(timer: ActiveTimer?, clock: ClockReading) = Unit
-        override fun finished(mode: TimerMode, preferences: Preferences) { completions.add(mode) }
+        override fun schedule(timer: ActiveTimer?, clock: ClockReading) { if (timer != null) visibleCompletion = false }
+        override fun finished(cycle: CompletedCycle, preferences: Preferences) { completions.add(cycle.mode); visibleCompletion = true }
+        override fun completionVisible() = visibleCompletion
+        override fun refreshCompletion(cycle: CompletedCycle?, preferences: Preferences) {
+            refreshed.add(cycle)
+            if (cycle == null) visibleCompletion = false
+        }
     }
 }

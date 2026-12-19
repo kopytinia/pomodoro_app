@@ -60,6 +60,7 @@ class PomodoroRepository(
     suspend fun initialize() = mutex.withLock {
         if (mutable.value != null) return@withLock
         val prefsRow = dao.state("preferences")
+        val lastFocusTagRow = dao.state("last_focus_tag")
         var state = if (prefsRow == null) {
             AppSnapshot(tags = listOf(
                 FocusTag("reading", "Reading", 0xFFA9E66F),
@@ -74,6 +75,10 @@ class PomodoroRepository(
                 preferences = BackupJson.decodeFromString(prefsRow.payload),
                 timer = dao.state("timer")?.let { BackupJson.decodeFromString<ActiveTimer>(it.payload) },
                 nextMode = dao.state("next_mode")?.let { BackupJson.decodeFromString<TimerMode>(it.payload) } ?: TimerMode.FOCUS,
+                completedCycle = dao.state("completed_cycle")?.let { BackupJson.decodeFromString<CompletedCycle>(it.payload) },
+                lastFocusTagId = lastFocusTagRow.let { row ->
+                    if (row == null) dao.events().firstOrNull()?.tagId else BackupJson.decodeFromString<String?>(row.payload)
+                },
             )
         }
         val now = clock()
@@ -82,10 +87,16 @@ class PomodoroRepository(
             state = state.copy(timer = TimerEngine.recoverAfterReboot(timer, now))
             message.value = "Phone restarted. Timer paused at its last saved checkpoint; unrecorded time was not counted."
         }
+        // Upgrade an already-visible completion alert from versions without a start action.
+        // The last-focus-tag key arrived with these controls; only migrate when it is absent.
+        if (lastFocusTagRow == null && state.timer == null && state.completedCycle == null && alerts.completionVisible()) {
+            state = state.copy(completedCycle = CompletedCycle(newId(), state.nextMode.next()))
+        }
         state = state.canonical()
         persist(null, state)
         mutable.value = state
         alerts.schedule(state.timer, now)
+        alerts.refreshCompletion(state.completedCycle, state.preferences)
     }
 
     private suspend fun persist(old: AppSnapshot?, next: AppSnapshot) = database.withTransaction {
@@ -102,6 +113,13 @@ class PomodoroRepository(
         }
         if (old?.preferences != next.preferences) dao.upsertState(StateRow("preferences", BackupJson.encodeToString(next.preferences)))
         if (old?.nextMode != next.nextMode) dao.upsertState(StateRow("next_mode", BackupJson.encodeToString(next.nextMode)))
+        if (old == null || old.lastFocusTagId != next.lastFocusTagId) {
+            dao.upsertState(StateRow("last_focus_tag", BackupJson.encodeToString(next.lastFocusTagId)))
+        }
+        if (old == null || old.completedCycle != next.completedCycle) {
+            if (next.completedCycle == null) dao.deleteState("completed_cycle")
+            else dao.upsertState(StateRow("completed_cycle", BackupJson.encodeToString(next.completedCycle)))
+        }
         if (old == null || old.timer != next.timer) {
             if (next.timer == null) dao.deleteState("timer")
             else dao.upsertState(StateRow("timer", BackupJson.encodeToString(next.timer)))
@@ -117,18 +135,36 @@ class PomodoroRepository(
         persist(old, next)
         mutable.value = next
         if (old.timer != next.timer) alerts.schedule(next.timer, now)
+        val completed = next.completedCycle
+        if (old.completedCycle != completed && completed != null) {
+            alerts.finished(completed, next.preferences)
+        } else if (old.completedCycle != next.completedCycle || old.preferences != next.preferences) {
+            alerts.refreshCompletion(next.completedCycle, next.preferences)
+        }
     }
 
     suspend fun start(mode: TimerMode, tagId: String?, oneTimeMinutes: Int? = null) = change { state, now ->
         require(state.timer == null) { "End the current session first." }
         oneTimeMinutes?.let { DurationDial.requireValid(it, mode) }
         val minutes = oneTimeMinutes ?: if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes
-        state.copy(timer = TimerEngine.start(mode, minutes, tagId, now), nextMode = mode)
+        state.copy(timer = TimerEngine.start(mode, minutes, tagId, now), nextMode = mode,
+            completedCycle = null, lastFocusTagId = if (mode == TimerMode.FOCUS) tagId else state.lastFocusTagId)
+    }
+
+    /** Consume the completed cycle's token once; an old notification cannot start another timer. */
+    suspend fun startNextCycle(expectedId: String) = change { state, now ->
+        val completed = state.completedCycle ?: return@change state
+        if (state.timer != null || completed.id != expectedId || state.nextMode != completed.mode.next()) return@change state
+        val mode = state.nextMode
+        val minutes = if (mode == TimerMode.FOCUS) state.preferences.focusMinutes else state.preferences.breakMinutes
+        val tagId = state.lastFocusTagId?.takeIf { id -> state.tags.any { it.id == id && !it.archived } }
+        state.copy(timer = TimerEngine.start(mode, minutes, tagId, now), completedCycle = null,
+            lastFocusTagId = if (mode == TimerMode.FOCUS) tagId else state.lastFocusTagId)
     }
 
     suspend fun skip() = change { state, _ ->
         require(state.timer == null) { "End the current session first." }
-        state.copy(nextMode = state.nextMode.next())
+        state.copy(nextMode = state.nextMode.next(), completedCycle = null)
     }
 
     suspend fun pause() {
@@ -144,12 +180,10 @@ class PomodoroRepository(
 
     /** A notification from an earlier session must never operate on its replacement. */
     suspend fun notificationAction(expectedId: String, action: TimerNotificationAction) {
-        var completed: TimerMode? = null
         change { state, now ->
             val timer = state.timer ?: return@change state
             if (timer.id != expectedId) return@change state
             if (!timer.paused && timer.remaining(now) == 0L) {
-                completed = timer.mode
                 return@change finishedState(state, timer, now, completed = true)
             }
             when (action) {
@@ -159,24 +193,21 @@ class PomodoroRepository(
                 TimerNotificationAction.DISCARD -> state.copy(timer = null, nextMode = timer.mode)
             }
         }
-        completed?.let { mode -> snapshot.value?.preferences?.let { alerts.finished(mode, it) } }
     }
 
     private fun finishedState(state: AppSnapshot, timer: ActiveTimer, now: ClockReading, completed: Boolean): AppSnapshot {
         val event = TimerEngine.savedEvent(timer, now, completed)
-        return state.copy(timer = null, events = if (event == null) state.events else state.events + event, nextMode = timer.mode.next())
+        return state.copy(timer = null, events = if (event == null) state.events else state.events + event, nextMode = timer.mode.next(),
+            completedCycle = if (completed) CompletedCycle(timer.id, timer.mode) else null)
     }
 
     suspend fun completeIfDue(expectedId: String? = null) {
-        var finished: TimerMode? = null
         change { state, now ->
             val timer = state.timer ?: return@change state
             if (expectedId != null && timer.id != expectedId) return@change state
             if (timer.paused || timer.remaining(now) > 0) return@change state
-            finished = timer.mode
             finishedState(state, timer, now, completed = true)
         }
-        finished?.let { mode -> snapshot.value?.preferences?.let { alerts.finished(mode, it) } }
     }
 
     suspend fun preferences(value: Preferences) = change { state, _ -> state.copy(preferences = value) }

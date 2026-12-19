@@ -68,12 +68,17 @@ data class ActiveTimer(
     }
 }
 
+@Serializable
+data class CompletedCycle(val id: String, val mode: TimerMode)
+
 data class AppSnapshot(
     val tags: List<FocusTag> = emptyList(),
     val events: List<FocusEvent> = emptyList(),
     val preferences: Preferences = Preferences(),
     val timer: ActiveTimer? = null,
     val nextMode: TimerMode = TimerMode.FOCUS,
+    val completedCycle: CompletedCycle? = null,
+    val lastFocusTagId: String? = null,
 )
 
 @Serializable

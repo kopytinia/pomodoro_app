@@ -179,7 +179,15 @@ A session with no active elapsed time adds no focus event.
 - Bind each action to its session ID. Ignore actions from earlier sessions,
   and make repeated or simultaneous saves harmless.
 - Remove the ongoing notification when the session ends. Natural completion
-  retains the existing sound/vibration completion alert. Timer controls have
+  shows a completion alert with a circular Play control: Start break after focus,
+  or Start focus after a break. It works in the compact notification without
+  opening the app. Use the saved duration for the next mode and retain the last
+  focus tag if it is still available and unarchived. Waiting time is not counted.
+- Completion never starts the next cycle automatically. Persist a completion
+  token so the action survives process recreation; consume it once, and invalidate
+  it on an in-app start, Skip, or restore. Repeated taps and obsolete notifications
+  cannot replace an active timer or restart one that has been discarded.
+- Preserve the completion alert's sound/vibration settings. Timer controls have
   their own silent notification channel and use the existing notification permission.
 
 ### Proposed reliability requirements

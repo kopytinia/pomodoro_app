@@ -423,3 +423,38 @@ Pause, Resume, and Discard. Dark icons remain clear on the pastel primary
 buttons and white icons remain clear on red. The ring and centered clock were
 visually inspected. The app was left idle in Working focus with saved 60/10-minute
 durations and existing demo history unchanged.
+
+## Start the next cycle from a completion notification
+
+Natural completion now keeps an inline circular Play control in both compact
+and expanded notifications. Focus complete offers Start break; Break complete
+offers Start focus. The broadcast action starts the saved duration without
+opening the activity. A new focus reuses the last focus tag when it still exists
+and is not archived. No cycle starts automatically, and waiting after completion
+adds no focus time.
+
+The completed cycle's ID and last focus tag are persisted as new entries in the
+existing state table. No Room schema or portable-backup-format change is needed.
+Starting consumes the completion ID under the repository mutex; repeated taps,
+old notifications, Skip, an in-app start, and backup restore cannot restart or
+replace a newer timer. Completion alerts are posted inside the same synchronized
+transition as alarm cancellation, so a late alert cannot overwrite a newer
+session's notification. Refreshing an existing completion after process recovery
+preserves its timestamp and does not sound or vibrate again. Dismissed completion
+notifications are not reposted. An old-version completion that survives an app
+update receives the new controls on first initialization.
+
+Verification: all 19 core tests and 28 Android repository tests pass; the debug
+app and test APK build, and Android lint has no errors. Nine additional device
+tests cover both next-cycle modes, saved durations and tag reuse, waiting time,
+process recreation, concurrent starts, stale controls, restored data, archived
+tags, untagged sessions, and upgrading a pre-existing completion. Tests use an
+isolated in-memory database. A user-data backup was saved before installing the
+update; personal history, tags, and duration/alert preferences were preserved.
+On the HONOR 600, a one-time five-minute break completed in the background after
+normal process eviction. Both collapsed and expanded completion notifications
+showed the circular Play control. Tapping Start focus in the collapsed version
+started the saved 60-minute duration with the previous focus tag while the
+launcher remained the foreground activity. The temporary focus was paused and
+discarded; the app was left idle with the original 60-minute Today total. The
+temporary test package was removed.
