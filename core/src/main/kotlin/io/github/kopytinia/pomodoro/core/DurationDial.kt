@@ -16,7 +16,7 @@ object DurationDial {
         fun contains(minutes: Int) = minutes in minMinutes..maxMinutes && (minutes - minMinutes) % stepMinutes == 0
     }
     private val focusRange = Range(MIN_MINUTES, MAX_MINUTES, STEP_MINUTES)
-    private val breakRange = Range(5, 30, 1)
+    private val breakRange = Range(1, 30, 1)
     fun range(mode: TimerMode) = if (mode == TimerMode.FOCUS) focusRange else breakRange
 
     fun requireValid(minutes: Int, mode: TimerMode = TimerMode.FOCUS) {

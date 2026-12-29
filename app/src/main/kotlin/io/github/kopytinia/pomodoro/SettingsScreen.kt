@@ -170,7 +170,7 @@ private fun SwitchRow(title: String, value: Boolean, onChange: (Boolean) -> Unit
 @Composable
 private fun DurationDialog(preferences: Preferences, mode: TimerMode, onClose: () -> Unit, onSave: (Preferences) -> Unit) {
     var minutes by remember { mutableStateOf((if (mode == TimerMode.FOCUS) preferences.focusMinutes else preferences.breakMinutes).toString()) }
-    val minimum = if (mode == TimerMode.BREAK) 5 else 1
+    val minimum = 1
     val maximum = if (mode == TimerMode.BREAK) 30 else 1440
     val valid = (minutes.toIntOrNull() ?: 0) in minimum..maximum
     AlertDialog(onDismissRequest = onClose,

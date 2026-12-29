@@ -195,13 +195,16 @@ class RepositoryTest {
         assertTrue(repository.snapshot.value!!.events.isEmpty())
     }
 
-    @Test fun breakOverrideAcceptsSevenMinutesButRejectsMoreThanThirty() = runBlocking {
+    @Test fun breakOverrideAcceptsOneMinuteAndSevenButRejectsMoreThanThirty() = runBlocking {
+        repository.start(TimerMode.BREAK, null, oneTimeMinutes = 1)
+        assertEquals(60_000L, repository.snapshot.value!!.timer!!.plannedMs)
+        repository.discard()
         repository.start(TimerMode.BREAK, null, oneTimeMinutes = 7)
         assertEquals(420_000L, repository.snapshot.value!!.timer!!.plannedMs)
         assertEquals(5, repository.snapshot.value!!.preferences.breakMinutes)
         repository.discard()
         val before = repository.snapshot.value
-        for (invalid in listOf(0, 4, 31, 120)) {
+        for (invalid in listOf(-1, 0, 31, 120)) {
             try { repository.start(TimerMode.BREAK, null, invalid); fail("Invalid break override should fail") }
             catch (_: IllegalArgumentException) { }
             assertEquals(before, repository.snapshot.value)
@@ -431,12 +434,94 @@ class RepositoryTest {
         assertFalse(alerts.visibleCompletion)
     }
 
+    @Test fun coldStartFinishesAnOverdueFocusBeforeSchedulingItsNotification() = runBlocking {
+        repository.preferences(Preferences(focusMinutes = 1))
+        repository.start(TimerMode.FOCUS, "reading")
+        val id = repository.snapshot.value!!.timer!!.id
+        alerts.scheduled.clear()
+        seconds = 600
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertNull(reloaded.snapshot.value!!.timer)
+        assertEquals(id, reloaded.snapshot.value!!.completedCycle!!.id)
+        assertEquals(TimerMode.BREAK, reloaded.snapshot.value!!.nextMode)
+        assertEquals(60_000L, reloaded.snapshot.value!!.events.single().durationMs)
+        assertEquals(listOf<ActiveTimer?>(null), alerts.scheduled)
+        reloaded.completeIfDue(id)
+        val again = newRepository()
+        again.initialize()
+        assertEquals(1, again.snapshot.value!!.events.size)
+        assertEquals(listOf(TimerMode.FOCUS), alerts.completions)
+    }
+
+    @Test fun coldStartFinishesAnOverdueBreakWithoutAddingFocusHistory() = runBlocking {
+        repository.preferences(Preferences(breakMinutes = 1))
+        repository.start(TimerMode.BREAK, null)
+        seconds = 600
+        val reloaded = newRepository()
+        reloaded.initialize()
+        assertNull(reloaded.snapshot.value!!.timer)
+        assertEquals(TimerMode.FOCUS, reloaded.snapshot.value!!.nextMode)
+        assertTrue(reloaded.snapshot.value!!.events.isEmpty())
+        assertEquals(listOf(TimerMode.BREAK), alerts.completions)
+    }
+
+    @Test fun pausedTimerIsNotCompletedByColdStartOrAlarmRefresh() = runBlocking {
+        repository.preferences(Preferences(focusMinutes = 1))
+        repository.start(TimerMode.FOCUS, "reading")
+        seconds = 30
+        repository.pause()
+        seconds = 600
+        val reloaded = newRepository()
+        reloaded.initialize()
+        reloaded.refreshAlarms()
+        assertTrue(reloaded.snapshot.value!!.timer!!.paused)
+        assertEquals(30_000L, reloaded.snapshot.value!!.timer!!.remainingMs)
+        assertTrue(reloaded.snapshot.value!!.events.isEmpty())
+        assertTrue(alerts.completions.isEmpty())
+    }
+
+    @Test fun refreshingAlarmsCompletesOverdueTimeInsteadOfRearmingIt() = runBlocking {
+        repository.preferences(Preferences(focusMinutes = 1))
+        repository.start(TimerMode.FOCUS, null)
+        alerts.scheduled.clear()
+        seconds = 600
+        repository.refreshAlarms()
+        assertNull(repository.snapshot.value!!.timer)
+        assertTrue(alerts.scheduled.all { it == null })
+        assertEquals(60_000L, repository.snapshot.value!!.events.single().durationMs)
+        assertEquals(1, alerts.completions.size)
+    }
+
+    @Test fun concurrentNotificationRefreshCannotRepostTheTimerAfterCompletion() = runBlocking {
+        repository.preferences(Preferences(focusMinutes = 1))
+        repository.start(TimerMode.FOCUS, null)
+        seconds = 600
+        coroutineScope {
+            repeat(10) {
+                launch(Dispatchers.Default) { repository.completeIfDue() }
+                launch(Dispatchers.Default) { repository.refreshNotification() }
+            }
+        }
+        repository.refreshNotification()
+        assertNull(alerts.countdowns.last())
+        assertNull(repository.snapshot.value!!.timer)
+        assertEquals(60_000L, repository.snapshot.value!!.events.single().durationMs)
+        assertEquals(1, alerts.completions.size)
+    }
+
     private class FakeAlerts : AlertController {
         val completions = mutableListOf<TimerMode>()
         val refreshed = mutableListOf<CompletedCycle?>()
         var visibleCompletion = false
+        val scheduled = mutableListOf<ActiveTimer?>()
+        val countdowns = mutableListOf<ActiveTimer?>()
         override fun preciseAllowed() = true
-        override fun schedule(timer: ActiveTimer?, clock: ClockReading) { if (timer != null) visibleCompletion = false }
+        override fun schedule(timer: ActiveTimer?, clock: ClockReading) {
+            scheduled.add(timer)
+            if (timer != null) visibleCompletion = false
+        }
+        override fun refreshCountdown(timer: ActiveTimer?, clock: ClockReading) { countdowns.add(timer) }
         override fun finished(cycle: CompletedCycle, preferences: Preferences) { completions.add(cycle.mode); visibleCompletion = true }
         override fun completionVisible() = visibleCompletion
         override fun refreshCompletion(cycle: CompletedCycle?, preferences: Preferences) {

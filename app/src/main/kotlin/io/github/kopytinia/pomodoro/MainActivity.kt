@@ -101,8 +101,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshAlarms() = act {
         if (snapshot.value != null) {
-            repository.completeIfDue()
-            repository.alerts.schedule(snapshot.value?.timer, repository.clock())
+            repository.refreshAlarms()
         }
     }
 

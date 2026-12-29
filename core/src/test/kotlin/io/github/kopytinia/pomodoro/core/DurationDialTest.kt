@@ -4,19 +4,20 @@ import kotlin.test.*
 import org.junit.Test
 
 class DurationDialTest {
-    @Test fun `break dial offers every minute from five to thirty`() {
+    @Test fun `break dial offers every minute from one to thirty`() {
         val values = (0..1000).map { DurationDial.minutesAtSweep(it * 270f / 1000, TimerMode.BREAK) }.toSet()
-        assertEquals((5..30).toSet(), values)
-        assertEquals(5, DurationDial.minutesAtSweep(-100f, TimerMode.BREAK))
+        assertEquals((1..30).toSet(), values)
+        assertEquals(1, DurationDial.minutesAtSweep(-100f, TimerMode.BREAK))
         assertEquals(30, DurationDial.minutesAtSweep(500f, TimerMode.BREAK))
     }
 
     @Test fun `break values use their own bounds and one minute snapping`() {
         assertEquals(7, DurationDial.snap(7.4f, TimerMode.BREAK))
         assertEquals(8, DurationDial.snap(7.6f, TimerMode.BREAK))
-        assertEquals(5, DurationDial.snap(0f, TimerMode.BREAK))
+        assertEquals(1, DurationDial.snap(0f, TimerMode.BREAK))
         assertEquals(30, DurationDial.snap(120f, TimerMode.BREAK))
         DurationDial.requireValid(7, TimerMode.BREAK)
+        DurationDial.requireValid(1, TimerMode.BREAK)
         DurationDial.requireValid(30, TimerMode.BREAK)
         assertFailsWith<IllegalArgumentException> { DurationDial.requireValid(31, TimerMode.BREAK) }
         assertFailsWith<IllegalArgumentException> { DurationDial.requireValid(0, TimerMode.BREAK) }

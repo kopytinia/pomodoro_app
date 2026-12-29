@@ -116,7 +116,7 @@ Pausing an active focus session is a separate control from starting a break.
 
 - Before starting a period, use a circular slider around the countdown to change
   the next period's duration once. Focus uses **5 minutes to 2 hours** in
-  **5-minute steps**. Breaks use **5–30 minutes** in **one-minute steps**.
+  **5-minute steps**. Breaks use **1–30 minutes** in **one-minute steps**.
 - The override applies to the selected focus session or break without changing
   saved duration preferences. A running or paused session cannot be resized.
 
@@ -156,7 +156,7 @@ are 25 minutes for focus and 5 minutes for a break. Both are editable and
 remembered; a future preference change affects the next session, not an already
 running session. Only one timer can be active at a time. The selected mode is persisted separately
 from preferences and survives reopening the app. New break-duration settings use
-a 5–30 minute range; existing imported legacy defaults are not silently rewritten.
+a 1–30 minute range; existing imported legacy defaults are not silently rewritten.
 
 Pausing never starts a break or another session. Resuming always requires a user
 action. Proposed counting rule: paused time is excluded from all focus totals.
@@ -189,6 +189,14 @@ A session with no active elapsed time adds no focus event.
   cannot replace an active timer or restart one that has been discarded.
 - Preserve the completion alert's sound/vibration settings. Timer controls have
   their own silent notification channel and use the existing notification permission.
+- A running countdown uses a foreground service tied to its ongoing notification.
+  Pause and completion stop that service; a paused notification remains available.
+  Remaining time is clamped at zero and refreshed while the screen is awake,
+  rather than using a notification clock that can continue into negative time.
+- With precise-alarm permission, schedule the deadline as a user-visible alarm-clock
+  event so Android can wake from idle for it. Cancel it on Pause/Discard/completion,
+  and recompute its wall-clock deadline after a clock change using elapsed time.
+  Without that permission, the fallback alarm can still be delayed by Android.
 
 ### Proposed reliability requirements
 
@@ -198,6 +206,9 @@ A session with no active elapsed time adds no focus event.
   or restarting the app process. Preserve its remaining time and active intervals.
 - A persisted active session and an Android alarm support recovery when the app
   process is recreated. The visible countdown is calculated from a deadline.
+- Loading an overdue session finishes and saves it once before publishing a
+  running notification. Delivery delay never adds time beyond its planned focus
+  duration, and no subsequent cycle starts by itself.
 - Finishing through the UI or an alarm produces at most one saved focus event.
 - Ignore obsolete completion alarms after pause, resume, save, or discard. If
   a timer has already reached zero when Pause is pressed, finish it once rather

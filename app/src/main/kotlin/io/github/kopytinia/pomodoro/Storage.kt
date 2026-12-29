@@ -92,11 +92,14 @@ class PomodoroRepository(
         if (lastFocusTagRow == null && state.timer == null && state.completedCycle == null && alerts.completionVisible()) {
             state = state.copy(completedCycle = CompletedCycle(newId(), state.nextMode.next()))
         }
+        val overdue = state.timer?.takeIf { !it.paused && it.remaining(now) == 0L }
+        if (overdue != null) state = finishedState(state, overdue, now, completed = true)
         state = state.canonical()
         persist(null, state)
         mutable.value = state
         alerts.schedule(state.timer, now)
-        alerts.refreshCompletion(state.completedCycle, state.preferences)
+        if (overdue != null) alerts.finished(checkNotNull(state.completedCycle), state.preferences)
+        else alerts.refreshCompletion(state.completedCycle, state.preferences)
     }
 
     private suspend fun persist(old: AppSnapshot?, next: AppSnapshot) = database.withTransaction {
@@ -208,6 +211,20 @@ class PomodoroRepository(
             if (timer.paused || timer.remaining(now) > 0) return@change state
             finishedState(state, timer, now, completed = true)
         }
+    }
+
+    suspend fun refreshAlarms() {
+        completeIfDue()
+        mutex.withLock {
+            val state = mutable.value ?: return@withLock
+            alerts.schedule(state.timer, clock())
+        }
+    }
+
+    /** Read and post under the transition lock so a tick cannot overwrite Pause or completion. */
+    suspend fun refreshNotification() = mutex.withLock {
+        val state = mutable.value ?: return@withLock
+        alerts.refreshCountdown(state.timer, clock())
     }
 
     suspend fun preferences(value: Preferences) = change { state, _ -> state.copy(preferences = value) }

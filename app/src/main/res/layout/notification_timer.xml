@@ -21,7 +21,7 @@
             android:maxLines="1"
             android:ellipsize="end"
             android:textSize="12sp" />
-        <Chronometer
+        <TextView
             android:id="@+id/notification_countdown"
             style="@style/TextAppearance.Compat.Notification.Line2"
             android:layout_width="match_parent"

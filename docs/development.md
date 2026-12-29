@@ -458,3 +458,57 @@ started the saved 60-minute duration with the previous focus tag while the
 launcher remained the foreground activity. The temporary focus was paused and
 discarded; the app was left idle with the original 60-minute Today total. The
 temporary test package was removed.
+
+## Background deadline recovery and one-minute breaks
+
+A notification clock could keep counting below zero while Honor suspended the
+application. Exact-alarm permission was already granted on the affected phone;
+logs showed the app entering the manufacturer's fast hibernation path. A running
+countdown now has a `specialUse` foreground service tied to its existing silent
+notification. It runs only while counting: Pause detaches the service while
+retaining notification controls, and completion/discard stops it. No wake lock
+is held for the duration of a session.
+
+With precise-alarm permission, the deadline uses `setAlarmClock`, Android's
+user-visible wake-from-idle alarm. This can appear in the system's upcoming-alarm
+indicator. The elapsed clock remains the source of remaining time; a system
+clock change rebuilds the wall-clock alarm deadline. Without permission, the
+inexact fallback remains subject to Android delivery delays. Alarm intents have
+session-specific URIs, and rescheduling retires the app's previous alarm,
+including the older shared PendingIntent.
+
+The notification now renders clamped remaining time as text. The foreground
+service refreshes it once per second while the screen is awake; an autonomous
+system Chronometer can no longer display negative overtime. Timer transitions,
+notification refreshes, and alarm refreshes share the repository mutex, so a
+late tick cannot overwrite Pause or completion. Android foreground notification
+ownership is detached before removing an ended timer's notification.
+
+Cold initialization finishes an overdue timer before scheduling a running
+notification. Focus records retain exactly their planned active duration;
+breaks add no focus history. Completion still offers a manual next-cycle Play
+button. The break dial and saved-duration editor now accept 1–30 minutes, in
+one-minute increments. Existing saved durations are preserved.
+
+Verification: 19 core tests and 35 Android tests pass, and the APK build and lint
+complete without errors. New regression checks cover cold-start overdue focus
+and break completion, paused recovery, alarm refresh, simultaneous completion
+and notification refresh, and locally inflated notification content at the
+reported 2:14 overtime. They use isolated databases or local view inflation,
+without starting a user's focus timer. The minimum-break tests cover the full
+1–30-minute dial range and a one-minute override without changing defaults.
+
+On the HONOR 600, Start created the foreground service, Pause stopped it while
+keeping Resume available, and Resume recreated it. A one-minute break was then
+tested with charging simulated as unplugged and the device's deep-idle test
+command applied (observed state: `IDLE_MAINTENANCE`). Its completion notification
+was posted 26 ms after the scheduled deadline. The ongoing notification and
+foreground service were removed, with Start focus available and no automatic
+next session. Temporary battery/idle test settings were restored. The previous
+five-minute test break was discarded without adding focus history.
+
+References:
+
+- [Alarm scheduling and idle delivery](https://developer.android.com/develop/background-work/services/alarms)
+- [Foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use)
+- [Foreground starts from notification actions and exact alarms](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)

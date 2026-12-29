@@ -9,12 +9,14 @@ import android.graphics.Canvas
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.github.kopytinia.pomodoro.core.*
 import kotlinx.coroutines.*
+import java.util.concurrent.ConcurrentHashMap
 
 interface AlertController {
     fun preciseAllowed(): Boolean
@@ -22,6 +24,7 @@ interface AlertController {
     fun finished(cycle: CompletedCycle, preferences: Preferences)
     fun completionVisible(): Boolean = false
     fun refreshCompletion(cycle: CompletedCycle?, preferences: Preferences) = Unit
+    fun refreshCountdown(timer: ActiveTimer?, clock: ClockReading) = Unit
 }
 
 enum class TimerNotificationAction { PAUSE, RESUME, SAVE, DISCARD }
@@ -29,24 +32,39 @@ enum class TimerNotificationAction { PAUSE, RESUME, SAVE, DISCARD }
 class TimerAlerts(private val context: Context) : AlertController {
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
+    private val icons = ConcurrentHashMap<Pair<Int, Int>, Bitmap>()
     override fun preciseAllowed(): Boolean = alarms.canScheduleExactAlarms()
-    private fun alarmIntent(id: String = "") = PendingIntent.getBroadcast(context, 1,
-        Intent(context, TimerReceiver::class.java).putExtra("timer_id", id),
+    private fun alarmIntent(id: String) = PendingIntent.getBroadcast(context, 1,
+        Intent(context, TimerReceiver::class.java)
+            .setData(Uri.Builder().scheme("pomodoro").authority("deadline").appendPath(id).build())
+            .putExtra("timer_id", id),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     override fun schedule(timer: ActiveTimer?, clock: ClockReading) {
         ongoing(timer, clock)
-        alarms.cancel(alarmIntent())
+        // This app owns only the current countdown alarm. Also retire the legacy shared PendingIntent.
+        alarms.cancelAll()
         if (timer == null || timer.paused) return
         val trigger = clock.elapsedMs + timer.remaining(clock)
         val pending = alarmIntent(timer.id)
         try {
-            if (preciseAllowed()) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
+            if (preciseAllowed()) alarms.setAlarmClock(
+                AlarmManager.AlarmClockInfo(clock.wallMs + timer.remaining(clock), openIntent()), pending)
             else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
         } catch (_: SecurityException) {
             alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
         }
+        try {
+            ContextCompat.startForegroundService(context, Intent(context, TimerForegroundService::class.java))
+        } catch (e: ForegroundServiceStartNotAllowedException) {
+            Log.w("Pomodoro", "Background timer service could not start; completion alarm remains scheduled", e)
+        }
     }
+
+    private fun openIntent() = PendingIntent.getActivity(context, 0,
+        Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    override fun refreshCountdown(timer: ActiveTimer?, clock: ClockReading) = ongoing(timer, clock)
 
     private fun ongoing(timer: ActiveTimer?, clock: ClockReading) {
         if (timer == null) {
@@ -54,20 +72,27 @@ class TimerAlerts(private val context: Context) : AlertController {
             return
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        notifications.cancel(2)
+        notifications.notify(1, foregroundNotification(timer, clock))
+    }
+
+    fun foregroundNotification(timer: ActiveTimer?, clock: ClockReading): Notification {
         notifications.createNotificationChannel(NotificationChannel("timer_controls", "Timer controls", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Countdown and controls for the current focus session or break"
             setSound(null, null)
             enableVibration(false)
         })
-        notifications.cancel(2)
+        if (timer == null) return NotificationCompat.Builder(context, "timer_controls")
+            .setSmallIcon(R.drawable.ic_timer_notification).setContentTitle("Timer")
+            .setContentIntent(openIntent()).setOngoing(true).setSilent(true).build()
         val modeName = if (timer.mode == TimerMode.FOCUS) "Focus" else "Break"
         val remaining = timer.remaining(clock)
         val seconds = (remaining + 999) / 1000
-        val notification = NotificationCompat.Builder(context, "timer_controls")
+        return NotificationCompat.Builder(context, "timer_controls")
             .setSmallIcon(R.drawable.ic_timer_notification)
             .setContentTitle(if (timer.paused) "$modeName paused" else modeName)
             .setContentText(if (timer.paused) "%02d:%02d remaining".format(seconds / 60, seconds % 60) else "${timer.plannedMs / 60_000L} min timer")
-            .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(openIntent())
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setAllowSystemGeneratedContextualActions(false)
@@ -77,7 +102,6 @@ class TimerAlerts(private val context: Context) : AlertController {
             .setCustomContentView(controlViews(timer, clock))
             .setCustomBigContentView(controlViews(timer, clock))
             .build()
-        notifications.notify(1, notification)
     }
 
     private fun controlViews(timer: ActiveTimer, clock: ClockReading) = RemoteViews(context.packageName, R.layout.notification_timer).apply {
@@ -85,8 +109,9 @@ class TimerAlerts(private val context: Context) : AlertController {
         val remaining = timer.remaining(clock)
         val seconds = (remaining + 999) / 1000
         setTextViewText(R.id.notification_mode, if (timer.paused) "$modeName paused" else modeName)
-        setChronometerCountDown(R.id.notification_countdown, true)
-        setChronometer(R.id.notification_countdown, clock.elapsedMs + remaining, null, !timer.paused)
+        // A system Chronometer keeps ticking below zero if the app is suspended.
+        // Publish clamped remaining time; the foreground service refreshes it while visible.
+        setTextViewText(R.id.notification_countdown, "%02d:%02d".format(seconds / 60, seconds % 60))
         setViewVisibility(R.id.notification_countdown, if (timer.paused) View.GONE else View.VISIBLE)
         setTextViewText(R.id.notification_paused_time, "%02d:%02d".format(seconds / 60, seconds % 60))
         setViewVisibility(R.id.notification_paused_time, if (timer.paused) View.VISIBLE else View.GONE)
@@ -107,12 +132,12 @@ class TimerAlerts(private val context: Context) : AlertController {
     private fun controlIcon(resourceId: Int): Bitmap {
         val metrics = context.resources.displayMetrics
         val size = (24 * metrics.density + 0.5f).toInt()
-        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
+        return icons.getOrPut(resourceId to metrics.densityDpi) { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
             density = metrics.densityDpi
             val drawable = checkNotNull(ContextCompat.getDrawable(context, resourceId)).mutate()
             drawable.setBounds(0, 0, size, size)
             drawable.draw(Canvas(this))
-        }
+        } }
     }
 
     private fun actionIntent(timer: ActiveTimer, action: TimerNotificationAction): PendingIntent {
@@ -221,14 +246,13 @@ class TimerReceiver : BroadcastReceiver() {
 class RecoveryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
-                AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)) return
+                Intent.ACTION_TIME_CHANGED, AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)) return
         val pending = goAsync()
         val app = context.applicationContext as PomodoroApplication
         app.scope.launch {
             try {
                 app.repository.initialize()
-                app.repository.completeIfDue()
-                app.repository.alerts.schedule(app.repository.snapshot.value?.timer, app.repository.clock())
+                app.repository.refreshAlarms()
             } finally { pending.finish() }
         }
     }
